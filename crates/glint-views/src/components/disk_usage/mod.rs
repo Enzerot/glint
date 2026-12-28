@@ -135,7 +135,9 @@ pub fn status(cx: &App, tab: TabId) -> Option<StatusLine> {
     let took = format_duration(map.elapsed);
     let size = format_size(saturating_u64(map.size.first().copied().unwrap_or(0.)));
     let shown_in = run.shown_in.map(|shown| format_duration(shown.as_secs_f64() * 1000.0));
-    let text = if let Some(shown) = &shown_in {
+    let text = if !crate::perf::show_timings() {
+        size.into()
+    } else if let Some(shown) = &shown_in {
         t!(
             "{engine} · mapped {size} in {duration} · shown in {shown}",
             engine = map.engine,
@@ -168,7 +170,7 @@ pub fn status(cx: &App, tab: TabId) -> Option<StatusLine> {
     Some(StatusLine {
         busy: false,
         text,
-        brief: Some(t!("mapped in {duration}", duration = took)),
+        brief: crate::perf::show_timings().then(|| t!("mapped in {duration}", duration = took)),
         tooltip,
     })
 }

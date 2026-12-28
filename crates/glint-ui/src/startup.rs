@@ -7,6 +7,7 @@
 //! `SetForegroundWindow` send GPUI's window procedure messages at once, and its handlers take the app, which every
 //! GPUI callback already holds, so called from one they panic. A posted job runs from the message pump, outside them.
 
+use crate::components::preview::text;
 use crate::components::quick_search;
 use crate::components::settings::tools::describe_progress;
 use crate::components::settings::{CoreBackend, Fetch, Fut as SettingsFut};
@@ -502,7 +503,7 @@ fn close_to_tray(window: &mut Window, cx: &mut App) {
         // GetWindowPlacement sends the window nothing, so this is safe inside the callback.
         window_state::save_hwnd(hwnd);
         if !tray::keep_running() {
-            if copying(cx) {
+            if busy(cx) {
                 ask_before_quitting(window, cx, Rc::new(quit_now));
                 return false;
             }
@@ -527,10 +528,14 @@ fn copying(cx: &App) -> bool {
             .is_some_and(|main| main.0.read(cx).copy_queue_running(cx))
 }
 
-/// Runs `then` once no copy or move is running, here or in the copy queue.
+fn busy(cx: &App) -> bool {
+    copying(cx) || text::editing(cx)
+}
+
+/// Runs `then` once file operations and edits have finished.
 fn once_nothing_copies(cx: &mut App, then: impl FnOnce(&mut App) + 'static) {
     cx.spawn(async move |cx| {
-        while cx.update(|cx| copying(cx)) {
+        while cx.update(|cx| busy(cx)) {
             cx.background_executor().timer(COPIES_ASKED_EVERY).await;
         }
         cx.update(then);
@@ -543,6 +548,10 @@ fn once_nothing_copies(cx: &mut App, then: impl FnOnce(&mut App) + 'static) {
 type AfterYes = Rc<dyn Fn(&mut Window, &mut App)>;
 
 fn ask_before_quitting(window: &mut Window, cx: &mut App, then: AfterYes) {
+    let finish = move |window: &mut Window, cx: &mut App| {
+        let then = then.clone();
+        text::before_quitting(window, cx, move |window, cx| then(window, cx));
+    };
     if copying(cx) {
         crate::dialogs::confirm(
             window,
@@ -551,10 +560,24 @@ fn ask_before_quitting(window: &mut Window, cx: &mut App, then: AfterYes) {
             t!("A copy or move is still running, and closing Glint stops it where it is."),
             t!("Close anyway"),
             crate::dialogs::Question::Danger,
-            move |window, cx| then(window, cx),
+            finish,
         );
     } else {
-        then(window, cx);
+        finish(window, cx);
+    }
+}
+
+fn quit_from_tray(cx: &mut App) {
+    if text::editing(cx)
+        && let Some(main) = main_window(cx)
+    {
+        core_bridge::post_to_ui(reveal_main);
+        main.update(cx, |_, window, cx| {
+            ask_before_quitting(window, cx, Rc::new(quit_now));
+        })
+        .ok();
+    } else {
+        cx.quit();
     }
 }
 
@@ -660,7 +683,7 @@ fn ask_quit_for_update(cx: &mut App, go: Box<dyn FnOnce(&mut App)>) {
         }
     };
     match main_window(cx) {
-        Some(main) if copying(cx) => {
+        Some(main) if busy(cx) => {
             // The main window is gone only as Glint quits. `go` is then dropped unasked, as on no.
             main.update(cx, move |_, window, cx| {
                 ask_before_quitting(window, cx, Rc::new(move |_, cx| run(cx)));
@@ -680,7 +703,7 @@ fn start_updater(cx: &mut App, in_tray: bool) {
         confirm_quit: Rc::new(confirm_quit_for_update),
         quit: Rc::new(|cx| cx.quit()),
         // A restart nobody asked for waits for these.
-        busy: Rc::new(copying),
+        busy: Rc::new(busy),
     };
     let source = crate::updater::http_source(glint_core::tools::install_tls_provider);
     let auto = state::settings(cx).app.auto_update;

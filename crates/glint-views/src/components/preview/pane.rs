@@ -25,6 +25,7 @@ use super::marks::MarksBlock;
 use super::picture::release_retired;
 use super::quick_look;
 use super::states::{Middle, middle};
+use super::text::Editing;
 use crate::components::file_grid::open_folder;
 use crate::components::file_grid::thumbnail::{self, Thumbnails, Want};
 use crate::components::menus::OpenMenu;
@@ -106,6 +107,13 @@ impl PreviewPane {
         // The folder on the card is in the color of its label.
         let facts = row_facts::shared(cx);
         subscriptions.push(cx.observe(&facts, |_, _, cx| cx.notify()));
+        subscriptions.push(cx.observe_global_in::<Editing>(window, |this, window, cx| {
+            this.suspend(cx);
+            this.preview = None;
+            this.refresh(window, cx);
+            this.show_rested(window, cx);
+            cx.notify();
+        }));
         // Dropping the pane lets go of the deck's thumbnails, as the grid and the list do.
         let (viewer, service) = (cx.entity_id(), thumbs.clone());
         subscriptions.push(cx.on_release(move |_, cx| {
@@ -193,6 +201,9 @@ impl PreviewPane {
 
     /// Looks at the active tab again.
     fn refresh(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if cx.has_global::<Editing>() {
+            return;
+        }
         let _span = crate::perf::span("preview refresh");
         let (fingerprint, scan, summary_of) = {
             let explorer = self.explorer.read(cx);
@@ -352,10 +363,14 @@ impl Render for PreviewPane {
         release_retired(window);
         release_images(window, self.thumbs.update(cx, |thumbs, _| thumbs.take_evicted()));
         let t = theme::tokens(cx).clone();
-        let body = match (&self.shown, &self.preview) {
-            (Shown::Many(many), _) => self.several(many, &t, window, cx),
-            (_, Some(preview)) => preview.clone().into_any_element(),
-            _ => self.folder(&t, cx),
+        let body = if let Some(editing) = cx.try_global::<Editing>() {
+            editing.0.clone().into_any_element()
+        } else {
+            match (&self.shown, &self.preview) {
+                (Shown::Many(many), _) => self.several(many, &t, window, cx),
+                (_, Some(preview)) => preview.clone().into_any_element(),
+                _ => self.folder(&t, cx),
+            }
         };
         col()
             .id("preview-pane")

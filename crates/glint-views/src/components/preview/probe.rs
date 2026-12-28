@@ -22,6 +22,7 @@ use crate::kit::prelude::*;
 use crate::t;
 use glint_core::fsx::TextPreview as TextRead;
 use glint_model::entries::{FileEntry, is_archived};
+use glint_model::file_types::{PreviewKind, kind_of};
 use gpui_kit::Task;
 
 /// What the file is read to be shown as.
@@ -48,7 +49,7 @@ enum Found {
     /// Bytes, not text.
     Binary,
     /// Nothing, or blanks alone in the whole of the file.
-    Empty,
+    Empty(Option<Start>),
     /// Nothing of what is read of a document.
     Nothing,
     Text(Start),
@@ -61,7 +62,11 @@ impl Found {
         if kind != As::Document {
             return read_text(&entry.path, TEXT_BYTES, None, move |read| Self::of(read, kind), cx);
         }
-        let nothing = if entry.size == 0 { Self::Empty } else { Self::Nothing };
+        let nothing = if entry.size == 0 {
+            Self::Empty(None)
+        } else {
+            Self::Nothing
+        };
         let ready = |file, reading| Document::converted(file, reading).map_or(nothing, Self::Markdown);
         read_document(entry, ready, cx)
     }
@@ -73,7 +78,8 @@ impl Found {
             return Found::Binary;
         }
         if !has_text(&read) {
-            return Found::Empty;
+            let blank = (kind == As::Text && read.utf8.is_some()).then(|| Start::of(read, Extent::START));
+            return Found::Empty(blank);
         }
         if kind == As::Text {
             Found::Text(Start::of(read, Extent::START))
@@ -111,6 +117,7 @@ pub struct TextProbe {
     at: Place,
     waiting: Entity<Waiting>,
     state: Probed,
+    blank: Option<Start>,
     /// The words looked for, for the previewer that comes next.
     words: SharedString,
     /// The line of the text that is wrong, for one that comes next too.
@@ -152,6 +159,7 @@ impl TextProbe {
             at: place.unwrap_or(Place::QuickLook),
             waiting: cx.new(|cx| Waiting::new(entry, None, cx)),
             state: Probed::Reading,
+            blank: None,
             words: SharedString::default(),
             wrong: None,
             inner: Keep::default(),
@@ -229,6 +237,7 @@ impl TextProbe {
 
     fn found(&mut self, found: Result<Found, Unread>, window: &mut Window, cx: &mut Context<Self>) {
         let entry = &self.entry.clone();
+        self.blank = None;
         self.state = match found {
             Err(error) if is_archived(entry) && error.wants_password() => Probed::Locked(
                 error.to_string().into(),
@@ -243,7 +252,12 @@ impl TextProbe {
                     None => bytes,
                 })
             }
-            Ok(Found::Empty) => Probed::Empty,
+            Ok(Found::Empty(blank)) => {
+                if self.at == Place::Pane && kind_of(entry).preview == Some(PreviewKind::Text) {
+                    self.blank = blank;
+                }
+                Probed::Empty
+            }
             Ok(Found::Nothing) => Probed::Nothing,
             Ok(Found::Text(start)) => {
                 let view = cx.new(|cx| {
@@ -345,7 +359,26 @@ impl Render for TextProbe {
                 cant_show(&self.entry, told, cx).into_any_element()
             }
             Probed::Locked(line, form) => password_card(line.clone(), form.clone(), cx).into_any_element(),
-            Probed::Empty => empty(cx).into_any_element(),
+            Probed::Empty => {
+                let edit = self
+                    .blank
+                    .as_ref()
+                    .filter(|start| TextPreview::can_edit_file(&self.entry, start, cx))
+                    .map(|_| {
+                        Button::new("text-edit")
+                            .small()
+                            .icon(IconName::FilePen)
+                            .label(t!("Edit the file"))
+                            .on_click(cx.listener(|this, _, window, cx| {
+                                if let Some(start) = this.blank.take() {
+                                    let view =
+                                        cx.new(|cx| TextPreview::new(&this.entry, start, window, cx).at(this.at));
+                                    view.update(cx, |view, cx| view.edit(window, cx));
+                                }
+                            }))
+                    });
+                empty(cx).children(edit).into_any_element()
+            }
             Probed::Nothing => no_preview(&self.entry, t!("There is no text or picture in it."), cx).into_any_element(),
             // A long document is still being laid out from its Markdown.
             Probed::Text(previewer) if !previewer.is_ready(cx) => self.waiting.clone().into_any_element(),

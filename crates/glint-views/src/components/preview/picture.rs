@@ -114,11 +114,11 @@ impl Drop for Resting {
     }
 }
 
-/// Has the pictures and the movies that no view shows let go of every [`REST`] from now on, until none is kept. They
+/// Every [`REST`], lets go of pictures, movies and video scrubs that no view shows, until none is kept. They
 /// stayed for as long as Glint ran, up to the budget: forty photos looked at in a narrow pane left 11 MB behind. A round
 /// frees their tiles in every window itself: the pane would do it with its next frame, and it may draw none for a long
 /// time.
-fn rest_later(cx: &App) {
+pub(super) fn rest_later(cx: &App) {
     if RESTING.replace(true) {
         return;
     }
@@ -128,9 +128,10 @@ fn rest_later(cx: &App) {
             cx.background_executor().timer(REST).await;
             let movies = movie::let_go_unshown();
             let stills = KEPT.with_borrow_mut(KeptPictures::let_go_unshown);
+            let scrubs = super::player::scrub::let_go_unshown();
             let retired = RETIRED.take();
             cx.update(|cx| release_images_everywhere(cx, retired));
-            if !(movies || stills) {
+            if !(movies || stills || scrubs) {
                 break;
             }
         }

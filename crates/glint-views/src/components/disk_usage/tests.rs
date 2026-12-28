@@ -515,14 +515,11 @@ fn a_measurement_is_drawn_as_a_map_with_its_legend_and_totals(cx: &mut TestAppCo
         env.role_of("Disk usage of data: photos 600 B, movie.mp4 250 B, تقرير.pdf 150 B, a.png 350 B and b.jpg 250 B"),
         Some(Role::Image)
     );
-    // The status bar's line: who mapped it, what size, how long, and how long after the click it was shown.
+    // The status bar shows the size, with the measurement details on hover.
     let line = env.visual.update(|_, cx| status(cx, env.tab)).expect("a status line");
     assert!(!line.busy);
-    assert!(
-        line.text.starts_with("pdu · mapped 1000 B in 1.5 ms · shown in "),
-        "{}",
-        line.text
-    );
+    assert_eq!(line.text, "1000 B");
+    assert_eq!(line.brief, None);
     assert!(
         line.tooltip
             .expect("a tooltip")
@@ -1053,7 +1050,7 @@ fn leaving_a_folder_stops_pdu_where_nothing_else_is_measured_instead(cx: &mut Te
 }
 
 #[gpui_kit::test]
-fn the_status_line_is_read_from_the_right_in_arabic_after_the_engines_name(cx: &mut TestAppContext) {
+fn arabic_map_status_is_rtl_while_measuring_then_shows_just_the_size(cx: &mut TestAppContext) {
     use glint_model::i18n::{Language, speaking};
     let _guard = testing::lock();
     let fake = Fake::with(vec![data_map(UsageEngine::Pdu)]);
@@ -1069,9 +1066,9 @@ fn the_status_line_is_read_from_the_right_in_arabic_after_the_engines_name(cx: &
     env.wait_drawn();
     let measured = said(&mut env);
     assert!(measuring.busy && !measured.busy);
-    for line in [measuring, measured] {
-        assert!(line.text.starts_with("\u{200F}pdu · "), "{:?}", line.text);
-    }
+    assert!(measuring.text.starts_with("\u{200F}pdu · "), "{:?}", measuring.text);
+    let expected = speaking(Language::Ar, || format_size(1000));
+    assert_eq!(measured.text.as_ref(), expected.as_str());
 }
 
 #[gpui_kit::test]

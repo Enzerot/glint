@@ -6,6 +6,56 @@ use crate::kit::prelude::*;
 use crate::{t, theme};
 
 impl ThisPc {
+    pub(super) fn render_device(
+        index: usize,
+        device: &super::PortableDevice,
+        focus: &FocusHandle,
+        card: Pixels,
+        t: &theme::Tokens,
+    ) -> impl IntoElement + use<> {
+        let (primary, accent, ring) = (t.primary, t.accent, t.ring);
+        let name = SharedString::from(device.name().to_owned());
+        let device = device.clone();
+        let open = t!("Open in File Explorer");
+        row_start()
+            .id(("this-pc-device", index))
+            .role(Role::Button)
+            .aria_label(name.clone())
+            .aria_description(open.clone())
+            .test_support()
+            .track_focus(focus)
+            .focus_visible(|style| style.border_color(ring))
+            .items_center()
+            .gap(space(3.))
+            .w(card)
+            .min_w_0()
+            .p(space(3.))
+            .rounded(theme::size::RADIUS_XL)
+            .border_1()
+            .border_color(t.stroke)
+            .bg(t.glass)
+            .cursor_pointer()
+            .hover(|style| style.border_color(primary.opacity(0.4)).bg(accent))
+            .active(|style| style.border_color(primary.opacity(0.65)))
+            .on_click(move |_, _, cx| super::open_device(device.clone(), cx))
+            .child(icon(IconName::Usb).size_6().text_color(primary))
+            .child(
+                col()
+                    .min_w_0()
+                    .flex_1()
+                    .gap(space(1.))
+                    .child(div().truncate().font_weight(FontWeight::MEDIUM).child(name))
+                    .child(
+                        div()
+                            .truncate()
+                            .text_size(theme::size::XS)
+                            .text_color(t.muted_foreground)
+                            .child(open),
+                    ),
+            )
+            .child(icon(IconName::ExternalLink).size_4().text_color(t.muted_foreground))
+    }
+
     /// A folder tile: a click opens it, a middle click opens it in a new tab, a right click asks for the menu.
     /// Files dragged over it light it, and a drop puts them into it.
     pub(super) fn render_folder(

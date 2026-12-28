@@ -3,6 +3,80 @@
 use super::*;
 use crate::components::preview::text::TextPreview;
 
+#[gpui_kit::test]
+fn a_new_empty_text_file_can_be_edited_but_an_empty_picture_cannot(cx: &mut TestAppContext) {
+    let _guard = testing::lock();
+    let mut env = setup(cx);
+    env.open_files("blank", &[("new.txt", b""), ("empty.jpg", b"")]);
+    for name in ["empty.jpg", "new.txt"] {
+        env.fake.texts.borrow_mut().insert(env.path(name), Ok(read_of("")));
+        env.select(name);
+        assert!(env.has("This file is empty."));
+        assert_eq!(env.has_id("text-edit"), name == "new.txt");
+    }
+    env.click("text-edit");
+    env.type_in("hello");
+    env.click("text-save");
+    env.until("the edit is saved", |env| !env.has_id("text-editing"));
+    assert_eq!(std::fs::read(env.path("new.txt")).unwrap(), b"hello");
+}
+
+#[gpui_kit::test]
+fn editing_stays_with_its_file_across_selection_changes_until_ctrl_s(cx: &mut TestAppContext) {
+    let _guard = testing::lock();
+    let mut env = setup(cx);
+    env.open_files("edited", &[("one.txt", b"text"), ("two.txt", b"other")]);
+    env.select("one.txt");
+    let view = env.entry_view().unwrap();
+    let text = env.text_in(&view);
+    assert!(!text.read_with(&env.visual, |text, cx| text.editor().read(cx).is_editable()));
+    env.click("text-edit");
+    assert!(text.read_with(&env.visual, |text, cx| text.editor().read(cx).is_editable()));
+    env.press("ctrl-a");
+    env.type_in("new text");
+    env.select("two.txt");
+    assert!(env.has_id("text-editing"));
+    assert_eq!(text.read_with(&env.visual, TextPreview::shown_text), "new text");
+    env.press("ctrl-s");
+    env.until("the selected file is previewed", |env| {
+        env.header().as_deref() == Some("two.txt")
+    });
+    assert_eq!(std::fs::read(env.path("one.txt")).unwrap(), b"new text");
+    assert_eq!(std::fs::read(env.path("two.txt")).unwrap(), b"other");
+}
+
+#[gpui_kit::test]
+fn a_conflict_keeps_the_draft_and_discarding_it_takes_confirmation(cx: &mut TestAppContext) {
+    let _guard = testing::lock();
+    let mut env = setup(cx);
+    env.open_files("conflict", &[("one.txt", b"text")]);
+    env.select("one.txt");
+    let view = env.entry_view().unwrap();
+    let text = env.text_in(&view);
+    env.click("text-edit");
+    env.press("ctrl-a");
+    env.type_in("draft");
+    std::fs::write(env.path("one.txt"), b"disk").unwrap();
+    env.save("one.txt", "disk");
+    env.click("text-save");
+    env.until("the conflict is reported", |env| testing::notices(&mut env.visual) > 0);
+    assert_eq!(std::fs::read(env.path("one.txt")).unwrap(), b"disk");
+    assert_eq!(text.read_with(&env.visual, TextPreview::shown_text), "draft");
+    env.press("escape");
+    assert!(env.dialog_open());
+    env.click("confirm-cancel");
+    assert!(env.has_id("text-editing"));
+    env.click("text-cancel");
+    env.click("confirm-ok");
+    env.settle();
+    assert!(!env.has_id("text-editing"));
+    let view = env.entry_view().unwrap();
+    assert_eq!(
+        env.text_in(&view).read_with(&env.visual, TextPreview::shown_text),
+        "disk"
+    );
+}
+
 impl Env {
     /// Another program writes `text` to the file `name`, the only one in its folder.
     pub(in crate::components::preview) fn save(&mut self, name: &str, text: &str) {

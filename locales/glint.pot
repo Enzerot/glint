@@ -11498,6 +11498,26 @@ msgstr ""
 msgid "Couldn't save the sheet"
 msgstr ""
 
+#: crates/glint-views/src/components/preview/text/edit.rs
+msgid "Discard changes?"
+msgstr ""
+
+#: crates/glint-views/src/components/preview/text/edit.rs
+msgid "Discard changes"
+msgstr ""
+
+#: crates/glint-views/src/components/preview/text/edit.rs
+msgid "Saving…"
+msgstr ""
+
+#: crates/glint-views/src/components/preview/text/edit.rs
+msgid "Couldn't save the file"
+msgstr ""
+
+#: crates/glint-views/src/components/preview/text/edit.rs
+msgid "The file changed on disk. Your edits are still here."
+msgstr ""
+
 #: crates/glint-views/src/components/preview/sheet.rs
 msgid "This workbook is damaged, or isn't a workbook inside."
 msgstr ""

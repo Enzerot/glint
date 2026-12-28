@@ -136,6 +136,38 @@ fn scrolled(visual: &mut VisualTestContext, view: &Entity<TextPreview>) -> Point
 }
 
 #[gpui_kit::test]
+fn only_complete_writable_text_offers_edit(cx: &mut TestAppContext) {
+    use glint_model::entries::attr;
+
+    let _guard = testing::lock();
+    let path = r"C:\docs\a.txt";
+    let (_, mut visual) = preview(cx, path, read_of("first\r\nsecond"));
+    assert!(element(&mut visual, "text-edit").is_some());
+    for attrs in [
+        attr::READONLY,
+        attr::IN_ARCHIVE,
+        attr::RECYCLED,
+        attr::CLOSED,
+        attr::REPARSE_POINT,
+        attr::LINK,
+    ] {
+        let (_, mut visual) = preview_of(cx, marked(path, attrs), read_of("text"));
+        assert!(element(&mut visual, "text-edit").is_none());
+    }
+    for read in [
+        first("truncated", 4),
+        read_of(&lines(2_001)),
+        read_of(&"a".repeat(65_537)),
+        read_of("first\nsecond\r\n"),
+        read_of("one\rtwo\n"),
+        old_arabic_read(),
+    ] {
+        let (_, mut visual) = preview(cx, path, read);
+        assert!(element(&mut visual, "text-edit").is_none());
+    }
+}
+
+#[gpui_kit::test]
 fn the_text_shows_in_a_read_only_editor_named_for_the_file(cx: &mut TestAppContext) {
     let _guard = testing::lock();
     testing::set_rtl(false);

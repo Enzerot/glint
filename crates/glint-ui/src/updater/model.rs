@@ -44,18 +44,18 @@ pub(crate) enum Policy {
     LinkOnly,
     /// The Microsoft Store's copy: the Store keeps it up to date, so it never looks.
     Store,
-    /// A debug build: it never updates.
+    /// A debug build or local fork: it never updates.
     Off,
 }
 
 impl Policy {
-    /// This copy's policy: the Store's first, then debug builds, then by how it was installed. `is_portable` says that
+    /// This copy's policy: the Store's first, then debug builds and forks, then by how it was installed. `is_portable` says that
     /// the setup program can update it as a portable copy.
     #[must_use]
     fn detect(is_portable: bool) -> Policy {
         if glint_core::store_copy() {
             Policy::Store
-        } else if cfg!(debug_assertions) {
+        } else if cfg!(debug_assertions) || glint_core::verbs::local_fork() {
             Policy::Off
         } else if is_portable || glint_core::installed_by_setup() {
             Policy::SelfUpdating
@@ -90,7 +90,7 @@ pub(crate) enum Status {
     Failed(Arc<CheckError>),
     /// The Microsoft Store keeps this copy up to date.
     Store,
-    /// A debug build, which never updates.
+    /// A debug build or local fork, which never updates.
     Off,
 }
 

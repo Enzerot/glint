@@ -397,7 +397,7 @@ fn typing_searches_after_a_pause_and_lists_the_best_names_first(cx: &mut TestApp
     assert_eq!(rig.rows(), ["report.pdf", "Reports", "annual report.docx"]);
     assert_eq!(rig.role("report.pdf"), Some(Role::ListBoxOption));
     // The footer says who answered and how many.
-    assert_eq!(rig.role("index · 3 found in 4.0 ms"), Some(Role::Status));
+    assert_eq!(rig.role("index · Results: 3"), Some(Role::Status));
 }
 
 #[gpui_kit::test]
@@ -407,7 +407,7 @@ fn a_query_with_nothing_found_says_so_and_a_refused_one_says_why(cx: &mut TestAp
     rig.search("zzzz");
     assert_eq!(rig.rows(), Vec::<String>::new());
     // The fake found nothing and said "0 found"; the status line is what is shown.
-    assert_eq!(rig.role("index · 0 found in 4.0 ms"), Some(Role::Status));
+    assert_eq!(rig.role("index · Results: 0"), Some(Role::Status));
 
     let mut refusing = FakeSource::new();
     refusing.refuse = Some("Unknown size: huge".into());
@@ -429,7 +429,7 @@ fn a_name_is_found_with_the_arabic_keyboard_on(cx: &mut TestAppContext) {
     assert_eq!(rig.asked(), ["قثحخقف", "report"]);
     assert_eq!(rig.rows(), ["report.pdf", "Reports", "annual report.docx"]);
     assert_eq!(rig.role("Read as “report”"), Some(Role::Status));
-    assert_eq!(rig.role("index · 3 found in 4.0 ms"), Some(Role::Status));
+    assert_eq!(rig.role("index · Results: 3"), Some(Role::Status));
     // Its letters are the ones marked in the names.
     assert_eq!(rig.view.read_with(&rig.visual, |quick, _| quick.words()), ["report"]);
     rig.search(" حيب");
@@ -464,7 +464,7 @@ fn how_a_text_was_read_is_said_only_over_what_was_found_for_it(cx: &mut TestAppC
     rig.search("سسس");
     assert_eq!(rig.asked(), ["سسس", "sss"]);
     assert_eq!(rig.rows(), Vec::<String>::new());
-    assert_eq!(rig.role("index · 0 found in 4.0 ms"), Some(Role::Status));
+    assert_eq!(rig.role("index · Results: 0"), Some(Role::Status));
     assert!(!rig.has(line) && !rig.has("Read as “sss”"));
     // The box is emptied.
     read(&mut rig);
@@ -523,7 +523,7 @@ fn a_window_that_is_put_away_looks_for_no_other_reading(cx: &mut TestAppContext)
     drop(closing);
     rig.settle();
     assert_eq!(rig.asked(), ["قثحخقف"]);
-    assert_eq!(rig.role("index · 0 found in 4.0 ms"), Some(Role::Status));
+    assert_eq!(rig.role("index · Results: 0"), Some(Role::Status));
 }
 
 #[gpui_kit::test]
@@ -534,7 +534,7 @@ fn fd_looks_for_what_was_typed_and_nothing_else(cx: &mut TestAppContext) {
     let mut rig = rig(cx, false, source);
     rig.search("قثحخقف");
     assert_eq!(rig.asked(), ["قثحخقف"]);
-    assert_eq!(rig.role("fd · 0 found in 4.0 ms"), Some(Role::Status));
+    assert_eq!(rig.role("fd · Results: 0"), Some(Role::Status));
 }
 
 #[gpui_kit::test]
@@ -553,7 +553,7 @@ fn a_search_that_fails_partway_says_so_under_what_it_found(cx: &mut TestAppConte
         Some("fd couldn't start")
     );
     assert!(
-        !rig.has("index · 3 found in 4.0 ms"),
+        !rig.has("index · Results: 3"),
         "the end that followed doesn't cover the failure"
     );
     assert!(!rig.has("The search failed"), "the list isn't empty");
@@ -562,7 +562,7 @@ fn a_search_that_fails_partway_says_so_under_what_it_found(cx: &mut TestAppConte
     *fail.borrow_mut() = None;
     rig.search(" pdf");
     assert_eq!(rig.rows(), ["report.pdf"]);
-    assert_eq!(rig.role("index · 1 found in 4.0 ms"), Some(Role::Status));
+    assert_eq!(rig.role("index · Results: 1"), Some(Role::Status));
     assert!(!rig.has("The search failed partway"));
 }
 
@@ -610,7 +610,7 @@ fn a_search_that_finds_nothing_lists_nothing_of_the_last_one(cx: &mut TestAppCon
     assert_eq!(rig.rows().len(), 3);
     rig.search("zzz");
     assert_eq!(rig.rows(), Vec::<String>::new());
-    assert_eq!(rig.role("index · 0 found in 4.0 ms"), Some(Role::Status));
+    assert_eq!(rig.role("index · Results: 0"), Some(Role::Status));
 }
 
 #[gpui_kit::test]

@@ -1,6 +1,6 @@
 //! The toolbar in a picture of the window, at the edge of the files it was put at, and what the window's foot says.
 
-use super::brush::{Area, Brush, To, Words};
+use super::brush::{Area, Brush, Words};
 use super::window::{Plan, corners};
 use super::world::World;
 use super::{Files, Look};
@@ -332,14 +332,11 @@ fn button(brush: &mut Brush<'_>, shown: &Shown, (x, middle): (f32, f32)) {
     }
 }
 
-/// What the foot of the files says between `x` and `right`: what is there and selected at its start, and how fast it
-/// was there at its end. Each has half of the room that is left beside what is so wide and `between` them, and says
-/// less where that is little.
+/// Counts and selection at the start of the dock, with folder details at the other end.
 fn foot(brush: &mut Brush<'_>, (x, right): (f32, f32), between: f32, middle: f32) {
     let (t, world) = (brush.tokens(), World::now());
     let side = (right - x - between) / 2. - 24.;
-    let quiet = Words::of(t.muted_foreground).sized(12.);
-    let words = quiet.clone().within(side);
+    let words = Words::of(t.muted_foreground).sized(12.).within(side);
     let (x, right) = (x + 16., right - 16.);
     if side >= 240. {
         brush.say(world.counts.clone(), (x, middle), &words);
@@ -349,10 +346,5 @@ fn foot(brush: &mut Brush<'_>, (x, right): (f32, f32), between: f32, middle: f32
         brush.say(world.selected.clone(), (x, middle - 8.), &words);
         brush.say(world.size.clone(), (x, middle + 8.), &words.sized(11.));
     }
-    let wide = if side >= 128. {
-        brush.say(world.shown.clone(), (right, middle), &quiet.to(To::End)) + 4.
-    } else {
-        0.
-    };
-    brush.sign(IconName::Zap, (right - wide - 6., middle), 12., t.muted_foreground);
+    brush.sign(IconName::Info, (right - 7., middle), 14., t.muted_foreground);
 }

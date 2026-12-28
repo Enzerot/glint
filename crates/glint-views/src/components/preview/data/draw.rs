@@ -431,6 +431,9 @@ pub(super) fn values_said(values: usize, truncated: bool, how: &str, ms: f64) ->
     } else {
         values
     };
+    if !crate::perf::show_timings() {
+        return counted;
+    }
     let took = t!("{how} in {time}", how = how, time = format_duration(ms)).to_string();
     i18n::join(&[counted, took], Separator::Dot)
 }

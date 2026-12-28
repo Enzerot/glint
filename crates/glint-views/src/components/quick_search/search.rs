@@ -169,7 +169,7 @@ pub fn mark_range(name: &str, words: &[String]) -> Option<Range<usize>> {
     places(name, words).into_iter().next()
 }
 
-/// The line under the results after a search: who answered, how many it found and how fast, each part set apart as
+/// The line under the results after a search: who answered and how many it found, each part set apart as
 /// the language sets apart facts on one line.
 #[must_use]
 pub fn status_line(engine: &str, fuzzy: bool, count: usize, limited: bool, elapsed: f64) -> SharedString {
@@ -179,17 +179,21 @@ pub fn status_line(engine: &str, fuzzy: bool, count: usize, limited: bool, elaps
     } else {
         format_count(count).into()
     };
-    let time = format_duration(elapsed);
-    let (close, tally) = match (fuzzy, count) {
-        (false, _) => (None, t!("{found} found in {time}", found = found, time = time)),
-        (true, 0) => (
-            Some(t!("nothing as typed, nor close")),
-            t!("{found} found in {time}", found = found, time = time),
-        ),
-        (true, _) => (
-            Some(t!("nothing as typed")),
-            t!("close matches: {found} found in {time}", found = found, time = time),
-        ),
+    let close = match (fuzzy, count) {
+        (false, _) => None,
+        (true, 0) => Some(t!("nothing as typed, nor close")),
+        (true, _) => Some(t!("nothing as typed")),
+    };
+    let tally = if crate::perf::show_timings() {
+        let time = format_duration(elapsed);
+        if fuzzy && count > 0 {
+            t!("close matches: {found} found in {time}", found = found, time = time)
+        } else {
+            t!("{found} found in {time}", found = found, time = time)
+        }
+    } else {
+        let label = if fuzzy && count > 0 { t!("fuzzy") } else { t!("Results") };
+        t!("{label}: {value}", label = label, value = found)
     };
     let parts = [
         Some(SharedString::from(engine.to_owned())),
@@ -405,24 +409,21 @@ mod tests {
     }
 
     #[test]
-    fn the_status_line_says_who_answered_how_many_and_how_fast() {
+    fn the_status_line_says_who_answered_and_how_many() {
         let _guard = crate::testing::lock();
         crate::testing::set_rtl(false);
-        assert_eq!(
-            status_line("index", false, 12, false, 3.2),
-            "index · 12 found in 3.2 ms"
-        );
+        assert_eq!(status_line("index", false, 12, false, 3.2), "index · Results: 12");
         assert_eq!(
             status_line("index", false, 500, true, 1234.0),
-            "index · 500+ found in 1.23 s · the best 100 shown"
+            "index · Results: 500+ · the best 100 shown"
         );
         assert_eq!(
             status_line("index", true, 3, false, 40.0),
-            "index · nothing as typed · close matches: 3 found in 40 ms"
+            "index · nothing as typed · fuzzy: 3"
         );
         assert_eq!(
             status_line("fd", true, 0, false, 40.0),
-            "fd · nothing as typed, nor close · 0 found in 40 ms"
+            "fd · nothing as typed, nor close · Results: 0"
         );
     }
 
@@ -436,12 +437,7 @@ mod tests {
             let parts = [
                 "fd".to_string(),
                 t!("nothing as typed").to_string(),
-                t!(
-                    "close matches: {found} found in {time}",
-                    found = format_count(3),
-                    time = format_duration(40.0)
-                )
-                .to_string(),
+                t!("{label}: {value}", label = t!("fuzzy"), value = format_count(3)).to_string(),
             ];
             (status_line("fd", true, 3, false, 40.0), parts)
         });

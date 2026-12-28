@@ -14,15 +14,21 @@ use glint_model::style::{SheetShape, StickOn, TabsAt};
 const GAP: f32 = 8.;
 /// How large a place's picture is.
 const PICTURE: f32 = 16.;
-/// How wide it is at the least with its places in two columns, and a tab with what closes it.
+/// How wide it is at the least with its places in three columns, and a tab with what closes it.
 pub(super) const ROOMY: f32 = 180.;
 
-/// The places in their two columns.
-const PLACES: [[Known; 2]; 4] = [
-    [Known::Recent, Known::Gallery],
-    [Known::Folder(KnownId::Home), Known::Folder(KnownId::Desktop)],
-    [Known::Folder(KnownId::Documents), Known::Folder(KnownId::Downloads)],
-    [Known::Folder(KnownId::Pictures), Known::Folder(KnownId::Music)],
+const PLACES: [[Known; 3]; 3] = [
+    [Known::Recent, Known::Gallery, Known::Folder(KnownId::Home)],
+    [
+        Known::Folder(KnownId::Desktop),
+        Known::Folder(KnownId::Downloads),
+        Known::Folder(KnownId::Documents),
+    ],
+    [
+        Known::Folder(KnownId::Pictures),
+        Known::Folder(KnownId::Videos),
+        Known::Folder(KnownId::Music),
+    ],
 ];
 
 #[derive(Clone, Copy)]
@@ -51,7 +57,12 @@ impl Known {
         let (emblem, place) = match self {
             Self::Recent => (art::Emblem::Recent, Place::Recent),
             Self::Gallery => (art::Emblem::Gallery, Place::Gallery),
-            Self::Folder(id) => (art::Emblem::for_known(id), Place::Known(id)),
+            Self::Folder(id) => {
+                if let Some(picture) = crate::components::sidebar::favorite_art(Some(id), px(PICTURE), cx) {
+                    return picture;
+                }
+                (art::Emblem::for_known(id), Place::Known(id))
+            }
         };
         art::emblem(emblem, px(PICTURE), theme::place_tone(place, cx), false, cx)
     }
@@ -168,10 +179,20 @@ impl Rail {
     }
 
     fn places(&mut self, brush: &mut Brush<'_>) {
-        self.heading(brush, t!("Quick access"), 12.);
+        let title = self
+            .usual()
+            .heavy(FontWeight::SEMIBOLD)
+            .within(self.right - self.x - 46.);
+        brush.sign(
+            IconName::Pin,
+            (self.x + 22., self.y + 12.),
+            14.,
+            self.t.muted_foreground,
+        );
+        brush.say(t!("Quick access"), (self.x + 36., self.y + 12.), &title);
         self.y += 25.;
-        let (row, second) = (row_of(2.), f32::midpoint(self.x, self.right));
         if !self.is_roomy() {
+            let row = row_of(2.);
             for place in PLACES.into_iter().flatten() {
                 let (x, middle) = (self.x + 18., self.y + row / 2.);
                 put_picture(brush, x, middle, place.picture(brush.cx));
@@ -181,15 +202,16 @@ impl Rail {
             }
             return;
         }
-        for both in PLACES {
-            let middle = self.y + row / 2.;
-            for (place, x) in both.into_iter().zip([self.x + 14., second + 6.]) {
+        let width = (self.right - self.x - 16.) / 3.;
+        let words = self.usual().sized(12.).within(width - 6.).to(To::Middle);
+        for places in PLACES {
+            for (place, column) in places.into_iter().zip([0.5, 1.5, 2.5]) {
+                let middle = self.x + 8. + width * column;
                 let picture = place.picture(brush.cx);
-                put_picture(brush, x, middle, picture);
-                let room = (self.right - self.x) / 2. - 42.;
-                brush.say(place.name(), (x + 22., middle), &self.usual().within(room));
+                put_picture(brush, middle - PICTURE / 2., self.y + 14., picture);
+                brush.say(place.name(), (middle, self.y + 35.), &words);
             }
-            self.y += row;
+            self.y += 52.;
         }
     }
 

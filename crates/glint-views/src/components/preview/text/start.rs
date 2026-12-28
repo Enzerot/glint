@@ -1,7 +1,7 @@
 //! The start of a text file: how much of it is read, and what was read, ready to show.
 
 use crate::components::preview::sources::TEXT_BYTES;
-use glint_core::fsx::{MOST_TEXT, TextPreview as TextRead};
+use glint_core::fsx::{MOST_TEXT, TextPreview as TextRead, Utf8};
 use glint_model::lines::{FirstLines, LineEnds};
 use gpui_kit::SharedString;
 use std::borrow::Cow;
@@ -68,6 +68,7 @@ pub struct Start {
     /// One of `lines` is too long to be shown whole.
     cut: bool,
     pub(super) read_as: Option<ReadAs>,
+    pub(super) editable: Option<Utf8>,
     /// How much was asked for.
     pub(super) extent: Extent,
 }
@@ -85,7 +86,21 @@ impl Start {
             lines => lines.into_owned().into(),
         };
         let guessed = read.guessed;
+        let editable = read.utf8.filter(|_| {
+            !read.binary
+                && !guessed
+                && read
+                    .encoding
+                    .as_ref()
+                    .is_none_or(|label| label.eq_ignore_ascii_case("utf-8"))
+                && !read.truncated
+                && !more
+                && !cut
+                && ends != Some(LineEnds::Mixed)
+                && !lines.contains(['\r', '\0'])
+        });
         Self {
+            editable,
             text,
             whole: !read.truncated,
             lines,

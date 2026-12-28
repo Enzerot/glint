@@ -296,7 +296,7 @@ fn the_tree_shows_the_values_and_opens_and_closes_by_click_and_key(cx: &mut Test
     );
     assert!(has(&mut visual, "name: \"glint\""));
     assert!(has(&mut visual, "Values"));
-    assert!(has(&mut visual, "1 value · read in 1.2 ms") || has(&mut visual, "1 value · read in 1.3 ms"));
+    assert!(has(&mut visual, "1 value"));
     // Clicking a container closes it, and clicking again opens it.
     visual.update(|window, cx| window.click(("json-row", 2usize), cx));
     visual.run_until_parked();
@@ -381,7 +381,7 @@ fn several_values_are_numbered_and_big_ones_page(cx: &mut TestAppContext) {
         rows_of(&view, &visual),
         ["#1 {1}", "name: \"glint\"", "#2 {1}", "name: \"second\""]
     );
-    assert!(has(&mut visual, "2 values · read in 1.2 ms") || has(&mut visual, "2 values · read in 1.3 ms"));
+    assert!(has(&mut visual, "2 values"));
 
     // A big array: the first 500, a row for the 700 more, and clicking it shows the next 500.
     let big = vec![JsonValue::Array(
@@ -521,7 +521,7 @@ fn a_filter_runs_again_and_stop_and_stopped_are_handled(cx: &mut TestAppContext)
         Some(("C:\\data\\project.json".to_string(), ".tags[]".to_string()))
     );
     ready_tree(&view, &mut visual);
-    assert!(has(&mut visual, "1 value · jaq in 1.2 ms") || has(&mut visual, "1 value · jaq in 1.3 ms"));
+    assert!(has(&mut visual, "1 value"));
     // An empty filter is the file as it is.
     visual.update(|window, cx| view.update(cx, |v, cx| v.run("", window, cx)));
     settle(&mut visual, |_| asked.lock().map_or(0, |a| a.len()) == 3);
@@ -990,10 +990,10 @@ fn the_footer_counts_the_values_in_the_languages_own_forms() {
     use glint_model::format::plural;
     use glint_model::i18n::{Language, speaking};
     let _guard = testing::lock();
-    assert_eq!(draw::values_said(1, false, "read", 3.), "1 value · read in 3.0 ms");
+    assert_eq!(draw::values_said(1, false, "read", 3.), "1 value");
     assert_eq!(
         draw::values_said(1204, true, "jaq", 1234.5),
-        "1,204 values (stopped there: there were more) · jaq in 1.23 s"
+        "1,204 values (stopped there: there were more)"
     );
     let (said, two) = speaking(Language::Ar, || {
         (draw::values_said(2, false, "jaq", 3.), plural(2, "value"))
@@ -1002,5 +1002,5 @@ fn the_footer_counts_the_values_in_the_languages_own_forms() {
     let (pseudo, values) = speaking(Language::Pseudo, || {
         (draw::values_said(3, false, "jaq", 3.), plural(3, "value"))
     });
-    assert!(pseudo.starts_with(&format!("[{values} · ")), "{pseudo}");
+    assert_eq!(pseudo, values);
 }

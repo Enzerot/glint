@@ -1,8 +1,11 @@
 //! The start of a file read as text for the preview pane, in its own encoding.
 
+mod edit;
+
 use super::Error;
 use crate::archive;
 use crate::host::async_runtime::spawn_blocking;
+pub use edit::{EditError, Utf8};
 use std::fs::File;
 use std::io::Read;
 use std::path::Path;
@@ -23,6 +26,8 @@ pub struct TextPreview {
     pub encoding: Option<String>,
     /// Whether that was a guess (an older encoding, without a mark to say so).
     pub guessed: bool,
+    /// How to reproduce the original bytes, only for complete, lossless UTF-8.
+    pub utf8: Option<Utf8>,
 }
 
 impl std::fmt::Debug for TextPreview {
@@ -33,6 +38,7 @@ impl std::fmt::Debug for TextPreview {
             .field("binary", &self.binary)
             .field("encoding", &self.encoding)
             .field("guessed", &self.guessed)
+            .field("utf8", &self.utf8)
             .finish()
     }
 }
@@ -90,6 +96,7 @@ fn decode_text_as(bytes: &[u8], truncated: bool, encoding: Option<&str>) -> Text
         && let Some(text) = crate::textenc::decode_as(bytes, label, truncated)
     {
         return TextPreview {
+            utf8: Utf8::of(bytes, &text, label, truncated),
             text,
             truncated,
             binary: false,
@@ -100,6 +107,7 @@ fn decode_text_as(bytes: &[u8], truncated: bool, encoding: Option<&str>) -> Text
     let decoded = crate::textenc::decode(bytes, truncated);
     let shown = (decoded.encoding != "UTF-8" && !decoded.binary).then(|| decoded.encoding.to_string());
     TextPreview {
+        utf8: Utf8::of(bytes, &decoded.text, decoded.encoding, truncated),
         text: decoded.text,
         truncated,
         binary: decoded.binary,

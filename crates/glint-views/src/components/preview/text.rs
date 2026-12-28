@@ -1,4 +1,4 @@
-//! Text and code, highlighted with the kit's Editor (read-only).
+//! Text and code, highlighted with the kit's Editor and read-only until Edit is pressed.
 //!
 //! The view is given the start of the file, read already ([`Start`]), and shows its first lines. The line under them
 //! (`status.rs`) says how many they are, shows more, and has what the text is taken for: the language it is highlighted
@@ -6,6 +6,7 @@
 //! itself for that (`reading.rs`), and once it was written since.
 
 mod convert;
+mod edit;
 mod go_to;
 mod languages;
 mod reading;
@@ -14,6 +15,8 @@ mod status;
 mod wrong;
 
 pub use convert::convert_to_utf8;
+pub(super) use edit::Editing;
+pub use edit::{before_quitting, editing};
 pub use start::{Extent, Start};
 
 use super::Place;
@@ -49,7 +52,7 @@ struct Wraps(bool);
 
 impl Global for Wraps {}
 
-/// Text and code, highlighted with the kit's Editor (read-only).
+/// Text and code, highlighted with the kit's Editor.
 pub struct TextPreview {
     /// The file as its listing has it, whose attributes say whether it can be rewritten where it is.
     entry: FileEntry,
@@ -75,6 +78,7 @@ pub struct TextPreview {
     /// On the button that shows more of the file.
     more_button: FocusHandle,
     reading: Option<Reading>,
+    saving: Option<Task<()>>,
     convert: Keep<Task<()>>,
     _settings: Subscription,
     /// A search's line pressed in the list is shown here when it is this file's (`preview::Spot`), and this is the
@@ -125,6 +129,7 @@ impl TextPreview {
             line_box: None,
             more_button: cx.focus_handle().tab_stop(true),
             reading: None,
+            saving: None,
             convert: Keep::default(),
             _settings: settings,
             spot: Keep::default(),
@@ -270,7 +275,10 @@ impl TextPreview {
         let copy_button = CopyButton::new("text-copy", copy, t!("Couldn't copy the text"), move |cx| {
             this.read(cx).start.text.to_string()
         });
-        corner_tools("text-toolbar", cx).child(wrap_button).child(copy_button)
+        corner_tools("text-toolbar", cx)
+            .children(self.edit_button(cx))
+            .child(wrap_button)
+            .child(copy_button)
     }
 }
 
@@ -324,7 +332,9 @@ impl Previewer for TextPreview {
     }
 
     fn renew(&mut self, entry: &FileEntry, window: &mut Window, cx: &mut Context<Self>) -> bool {
-        self.read_anew(entry, window, cx);
+        if !Self::is_editing(cx) {
+            self.read_anew(entry, window, cx);
+        }
         true
     }
 }
@@ -343,6 +353,9 @@ fn marked(place: &Range<usize>, tone: Hsla) -> RangeDecoration {
 
 impl Render for TextPreview {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        if Self::is_editing(cx) {
+            return self.edit_view(cx).into_any_element();
+        }
         if self.unseen.is_some() {
             cx.on_next_frame(window, Self::scroll_to_unseen);
         }
@@ -379,6 +392,7 @@ impl Render for TextPreview {
             // With little room the line under the text comes with the box for a line, which is in it.
             .children((!little || self.line_box.is_some()).then(|| self.status(cx)))
             .children(self.menu.as_ref().map(|(_, menu)| menu.layer()))
+            .into_any_element()
     }
 }
 

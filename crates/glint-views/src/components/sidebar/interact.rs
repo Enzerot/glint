@@ -1,7 +1,7 @@
 //! What the sidebar does for a row: activate it, its menus, and files dropped on it.
 
 use super::order::Movable;
-use super::rows::{Line, Row, label_search, tag_search};
+use super::rows::{Row, label_search, tag_search};
 use super::tag_dialogs::{open_rename_tag, open_take_off_tag};
 use super::{Sidebar, SidebarEvent, SidebarRequest, drop, hidden, pins, row_name};
 use crate::actions;
@@ -79,6 +79,7 @@ impl Sidebar {
                 }
             }
             Row::Group(group) => self.explorer.update(cx, |e, cx| e.open_pinned(&group.id, cx)),
+            Row::Device(device) => crate::components::this_pc::open_device(device, cx),
             Row::Search(s) => cx.emit(SidebarEvent::RunSavedSearch(s.saved())),
             Row::Label(label) => cx.emit(SidebarEvent::RunSavedSearch(label_search(&label.name))),
             Row::Tag(tag) => cx.emit(SidebarEvent::RunSavedSearch(tag_search(&tag.name))),
@@ -551,14 +552,16 @@ impl Sidebar {
             .list
             .bounds_for_item(at)
             .unwrap_or_else(|| self.list.viewport_bounds());
-        // The second tile of a line starts at the line's middle.
-        let second = matches!(self.lines.get(at), Some(Line::Pair(_, Some(second))) if *second == ix);
-        let x = if second {
-            bounds.center().x
-        } else if crate::i18n::is_rtl() {
-            bounds.right()
+        let edge = self
+            .lines
+            .get(at)
+            .and_then(|line| line.tile_edge(ix, false))
+            .unwrap_or(0.);
+        let offset = bounds.size.width * edge;
+        let x = if crate::i18n::is_rtl() {
+            bounds.right() - offset
         } else {
-            bounds.left()
+            bounds.left() + offset
         };
         self.open_menu(ix, point(x, bounds.bottom()), window, cx);
         true

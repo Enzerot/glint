@@ -374,6 +374,7 @@ impl World {
                 Row::Folder(f) => format!("{}> {}", " ".repeat(f.depth), f.name),
                 Row::Note { .. } => "!".to_string(),
                 Row::Search(s) => format!("? {}", s.query),
+                Row::Device(device) => device.name().to_owned(),
                 Row::Label(l) => format!("~ {}", l.name),
                 Row::Tag(t) => format!("# {}", t.name),
                 Row::Workspaces => "Workspaces".to_string(),
@@ -2762,39 +2763,36 @@ impl World {
 }
 
 #[gpui_kit::test]
-fn quick_access_is_tiles_two_to_a_line_and_the_keys_walk_them_as_a_grid(cx: &mut TestAppContext) {
+fn quick_access_is_tiles_three_to_a_line_and_the_keys_walk_them_as_a_grid(cx: &mut TestAppContext) {
     let _guard = testing::lock();
     let mut w = world(cx);
     w.tiles(true);
     let (home_key, docs_key) = (format!("p:{HOME}"), format!("p:{DOCS}"));
     let (recent, gallery) = (w.drawn("place", "p:shell:Recent"), w.drawn("place", "p:shell:Gallery"));
     let (home, docs) = (w.drawn("place", &home_key), w.drawn("place", &docs_key));
-    // Recent and Gallery share a line, Home and Documents the next; each half is as wide as the other.
     assert_eq!(recent.top(), gallery.top());
-    assert!(gallery.left() >= recent.right(), "side by side: {recent:?} {gallery:?}");
-    assert_eq!(home.top(), docs.top());
-    assert!(home.top() >= recent.bottom());
-    assert_eq!(home.left(), recent.left());
+    assert_eq!(recent.top(), home.top());
+    assert!(gallery.left() >= recent.right() && home.left() >= gallery.right());
+    assert!(docs.top() >= recent.bottom());
+    assert_eq!(docs.left(), recent.left());
     assert!((recent.size.width - gallery.size.width).abs() < px(2.));
+    assert!((recent.size.width - docs.size.width).abs() < px(2.));
     assert_eq!(w.expanded("Home"), None, "a tile has no tree to open");
     // A click opens the place, as a row's does.
     w.click("Documents");
     w.settle(|w| w.path() == DOCS && !w.tab_loading());
     assert_eq!(w.selected("Documents"), Some(true));
-    // Right and Left go along a line; Down and Up between lines, in the same half.
     w.cursor_on("p:shell:Recent");
     w.press("right");
     assert_eq!(w.cursor_row().as_deref(), Some("p:shell:Gallery"));
     w.press("right");
-    assert_eq!(
-        w.cursor_row().as_deref(),
-        Some("p:shell:Gallery"),
-        "the line ends there"
-    );
+    assert_eq!(w.cursor_row().as_deref(), Some(&*home_key));
+    w.press("right");
+    assert_eq!(w.cursor_row().as_deref(), Some(&*home_key));
+    w.press("left");
+    assert_eq!(w.cursor_row().as_deref(), Some("p:shell:Gallery"));
     w.press("down");
     assert_eq!(w.cursor_row().as_deref(), Some(&*docs_key));
-    w.press("left");
-    assert_eq!(w.cursor_row().as_deref(), Some(&*home_key));
     w.press("up");
     assert_eq!(w.cursor_row().as_deref(), Some("p:shell:Recent"));
     w.press("up");

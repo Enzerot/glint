@@ -15,6 +15,48 @@ use glint_model::location::Location;
 use glint_model::sidebar::SidebarSection;
 use theme::{Region, Tokens, region};
 
+pub(crate) fn favorite_art(id: Option<glint_model::paths::KnownId>, across: Pixels, cx: &App) -> Option<Div> {
+    use glint_model::paths::KnownId;
+    use glint_model::style::Drawing;
+    use std::sync::OnceLock;
+
+    const SHAPES: [&str; 6] = [
+        r##"<path fill="#888e96" d="M8 13h2v2h3v1H5v-1h3z"/>
+            <rect fill="#398de1" x="1" y="2" width="16" height="12" rx="2"/>
+            <path fill="#76def0" d="M3 2h12a2 2 0 0 1 2 2v6H1V4a2 2 0 0 1 2-2Z"/>"##,
+        r##"<rect fill="#93999d" x="1" y="10" width="16" height="6" rx="2"/>
+            <circle fill="#4b555a" cx="14" cy="13" r="1"/>
+            <path d="M9 1.5v10M5 7.5l4 4 4-4" stroke="#55c369" stroke-width="2.5" fill="none" stroke-linecap="round" stroke-linejoin="round"/>"##,
+        r##"<path fill="#a4c6ff" d="M3 3a2 2 0 0 1 2-2h6l4 4v10a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2Z"/>
+            <path fill="#568cde" d="M10 1v3a2 2 0 0 0 2 2h3zM6 9h6v1.5H6zm0 3h6v1.5H6z"/>"##,
+        r##"<rect x="1" y="2" width="16" height="14" rx="3" fill="#e6acf3"/>
+            <circle cx="12.5" cy="6" r="1.8" fill="#fff0fb"/>
+            <path fill="#ad65ad" d="m1 12 4-4a1.5 1.5 0 0 1 2.2 0l4 4 2-2 3.8 3a3 3 0 0 1-3 3H4a3 3 0 0 1-3-3Z"/>"##,
+        r##"<rect x="1" y="2" width="16" height="14" rx="3" fill="#ffabb7"/>
+            <path d="M7 5.5 12.5 9 7 12.5Z" fill="#ce4f6c"/>"##,
+        r##"<path d="M1 4a2 2 0 0 1 2-2h4l2 2h6a2 2 0 0 1 2 2v4H1Z" fill="#df922c"/>
+            <rect x="1" y="6" width="16" height="11" rx="2" fill="#f6c74b"/>"##,
+    ];
+    static DRAWINGS: [OnceLock<Option<Drawing>>; SHAPES.len()] = [const { OnceLock::new() }; SHAPES.len()];
+    let index = match id {
+        Some(KnownId::Desktop) => 0,
+        Some(KnownId::Downloads) => 1,
+        Some(KnownId::Documents) => 2,
+        Some(KnownId::Pictures) => 3,
+        Some(KnownId::Videos) => 4,
+        None => 5,
+        Some(KnownId::Home | KnownId::Music) => return None,
+    };
+    let shape = SHAPES.get(index)?;
+    let drawing = DRAWINGS.get(index)?.get_or_init(|| {
+        Drawing::read(&format!(
+            r#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 18 18">{shape}</svg>"#
+        ))
+        .ok()
+    });
+    crate::art::fitted(drawing.as_ref()?, across, theme::tokens(cx).primary, None, cx)
+}
+
 /// How wide and high the place of a label's dot is (`space`).
 const DOT: f32 = 5.;
 
@@ -24,7 +66,7 @@ pub(super) fn title_gap(first: bool) -> Rems {
 }
 
 impl Sidebar {
-    /// One line of the list: a row across the rail, two tiles, the labels' dots or the tags' chips.
+    /// One line of the list: a row across the rail, tiles, the labels' dots or the tags' chips.
     pub(super) fn draw_line(&mut self, at: usize, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
         let Some(line) = self.lines.get(at).cloned() else {
             return div().into_any_element();
@@ -74,7 +116,7 @@ impl Sidebar {
         }
     }
 
-    /// A line as it is at rest: a row across the rail, two tiles, the labels' dots or the tags' chips.
+    /// A line as it is at rest: a row across the rail, tiles, the labels' dots or the tags' chips.
     fn draw_whole_line(&mut self, line: &Line, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
         let slim = self.slim.get();
         match *line {
@@ -86,19 +128,14 @@ impl Sidebar {
                     _ => row,
                 }
             }
-            Line::Pair(first, second) => {
-                let first = self.draw_row(first, window, cx);
-                let Some(second) = second.map(|ix| self.draw_row(ix, window, cx)) else {
-                    // One that is alone has room for a long name on one line.
-                    let alone = div().flex_none().min_w(relative(0.5)).max_w_full().child(first);
-                    return row_start().w_full().child(alone).into_any_element();
-                };
-                row_start()
-                    .w_full()
-                    .gap(space(0.5))
-                    .child(div().flex_1().min_w_0().child(first))
-                    .child(div().flex_1().min_w_0().child(second))
-                    .into_any_element()
+            Line::Tiles { first, count, columns } => {
+                let cells = (0..columns).map(|cell| {
+                    div()
+                        .flex_1()
+                        .min_w_0()
+                        .when(cell < count, |slot| slot.child(self.draw_row(first + cell, window, cx)))
+                });
+                row_start().w_full().gap(space(0.5)).children(cells).into_any_element()
             }
             // The title starts the line and what it titles follows it, wrapping where there is more than a line of it.
             Line::Dots { heading, from, to } | Line::Chips { heading, from, to } => {
@@ -208,6 +245,18 @@ impl Sidebar {
                 self.draw_place(ix, p, &t, look, eject, cx)
             }
             Row::Group(group) => Self::draw_group(ix, group, &t, look, cx),
+            Row::Device(device) => {
+                let name = SharedString::from(device.name().to_owned());
+                let command = Command {
+                    id: "device",
+                    sign: IconName::Usb,
+                    label: name.clone(),
+                    name,
+                };
+                Self::draw_command(ix, command, &t, look, cx)
+                    .tooltip(tooltip_of(t!("Open in File Explorer"), ""))
+                    .into_any_element()
+            }
             Row::Folder(f) => self.draw_folder(ix, f, &t, look, cx),
             Row::Note { depth, reason } => Self::draw_note(ix, *depth, reason, look.slim, &t, cx),
             Row::Search(s) => Self::draw_search(ix, s, &t, look, cx),
@@ -244,7 +293,7 @@ impl Sidebar {
         else {
             return div().into_any_element();
         };
-        // Two places to a line would have no icon each in the strip.
+        // Tiles would have no icon each in the strip.
         let tiles = tiles.filter(|_| slim.is_none());
         let switch = tiles.filter(|_| *folded != Some(true)).map(|on| {
             let section = *section;
@@ -266,7 +315,13 @@ impl Sidebar {
                 .text_color(t.muted_foreground)
                 // Quiet until the pointer is on the title's line, or the keyboard on the title. Settings → Files has the
                 // same switch, for the keyboard.
-                .opacity(if focused { 1. } else { 0.7 })
+                .opacity(if focused {
+                    1.
+                } else if section == SidebarSection::QuickAccess {
+                    0.
+                } else {
+                    0.7
+                })
                 .group_hover("heading", |s| s.opacity(1.))
                 .hover(move |s| s.bg(hover).text_color(strong))
                 .active(move |s| s.bg(pressed))
@@ -357,6 +412,10 @@ impl Sidebar {
             .flex_none()
             .items_center()
             .gap(space(0.5))
+            .when(section == SidebarSection::QuickAccess, |line| {
+                line.child(icon(IconName::Pin).size_3p5().text_color(t.muted_foreground))
+                    .gap(space(1.5))
+            })
             .child(text)
             .children(arrow)
             .into_any_element()
@@ -408,12 +467,16 @@ impl Sidebar {
         cx: &mut Context<Self>,
     ) -> impl StatefulInteractiveElement + IntoElement + use<> {
         let strong = t.foreground;
-        Self::title_words(ix, name, t, focused).when(folds, |words| {
-            words
-                .cursor_pointer()
-                .hover(move |s| s.text_color(strong))
-                .on_click(cx.listener(move |this, _, _, cx| this.toggle_fold(section, cx)))
-        })
+        Self::title_words(ix, name, t, focused)
+            .when(section == SidebarSection::QuickAccess, |words| {
+                words.text_size(theme::size::SM).text_color(t.foreground.opacity(0.9))
+            })
+            .when(folds, |words| {
+                words
+                    .cursor_pointer()
+                    .hover(move |s| s.text_color(strong))
+                    .on_click(cx.listener(move |this, _, _, cx| this.toggle_fold(section, cx)))
+            })
     }
 
     /// The words of a title, with nothing to press.
@@ -658,6 +721,41 @@ impl Sidebar {
             )
     }
 
+    fn lay_favorite<E: Styled + ParentElement>(
+        &self,
+        button: E,
+        p: &Place,
+        label: &SharedString,
+        t: &Tokens,
+        cx: &mut App,
+    ) -> E {
+        let across = theme::rem_size(cx) * 1.125;
+        let picture = match &p.glyph {
+            Glyph::Known(id) => favorite_art(Some(*id), across, cx),
+            Glyph::Folder if self.folders.label_of(&p.location, cx).is_none() => favorite_art(None, across, cx),
+            _ => None,
+        }
+        .unwrap_or_else(|| self.glyph_art(p, across, p.active, t, cx));
+        button
+            .flex_col()
+            .items_center()
+            .justify_center()
+            .gap(space(1.75))
+            .py(space(2.))
+            .px(space(0.5))
+            .text_size(theme::size::XS)
+            .line_height(space(4.))
+            .child(picture)
+            .child(
+                div()
+                    .w_full()
+                    .min_w_0()
+                    .truncate()
+                    .text_center()
+                    .child(isolate(label.clone())),
+            )
+    }
+
     fn draw_place(
         &self,
         ix: usize,
@@ -677,7 +775,7 @@ impl Sidebar {
             Label::Fixed(text) => t!(*text),
             Label::Plain(text) => text.clone(),
         };
-        let text = self.place_text(p, &label, t, cx);
+        let favorite = p.tile && matches!(self.title_of(ix), Some((_, SidebarSection::QuickAccess)));
         let tip = tooltip_of(label.clone(), &p.detail);
         let (active, accent, is_file) = (p.active, t.accent, p.is_file());
         let (lit, lit_ring) = (t.primary.opacity(0.2), t.primary);
@@ -735,9 +833,14 @@ impl Sidebar {
                 cx.listener(move |this, files: &ExternalPaths, window, cx| this.drop_on(ix, files, window, cx)),
             )
             .tooltip(tip);
-        let picture = self.glyph_art(p, theme::rem_size(cx) * 1.125, p.active, t, cx);
-        let along = Self::along_place(p).before_arrow(slim, p.tree.is_some());
-        let button = along.lay(button, slim, picture, [text.into_any_element()], cx);
+        let button = if favorite {
+            self.lay_favorite(button, p, &label, t, cx)
+        } else {
+            let picture = self.glyph_art(p, theme::rem_size(cx) * 1.125, p.active, t, cx);
+            let along = Self::along_place(p).before_arrow(slim, p.tree.is_some());
+            let text = self.place_text(p, &label, t, cx);
+            along.lay(button, slim, picture, [text.into_any_element()], cx)
+        };
         let button = Self::hop(button, ix, label, cx);
         let button = match self.rows.get(ix) {
             Some(row) => Self::dragged_by(button, row),

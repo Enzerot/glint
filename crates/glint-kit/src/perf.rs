@@ -19,6 +19,12 @@ pub(crate) fn on() -> bool {
     *ON.get_or_init(|| std::env::var_os("GLINT_FRAME_LOG").is_some())
 }
 
+/// Surface inline timings only when the launch asked for performance diagnostics.
+#[must_use]
+pub fn show_timings() -> bool {
+    on() || kept()
+}
+
 /// Prints the line `line` makes, when the log is on.
 pub fn say(line: impl FnOnce() -> String) {
     if on() {

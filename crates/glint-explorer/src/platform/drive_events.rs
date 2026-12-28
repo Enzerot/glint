@@ -7,7 +7,9 @@ use glint_win::window::Hwnd;
 use gpui_kit::{App, Entity};
 use std::cell::RefCell;
 use std::time::Duration;
-use windows::Win32::UI::WindowsAndMessaging::{DBT_DEVICEARRIVAL, DBT_DEVICEREMOVECOMPLETE, WM_DEVICECHANGE};
+use windows::Win32::UI::WindowsAndMessaging::{
+    DBT_DEVICEARRIVAL, DBT_DEVICEREMOVECOMPLETE, DBT_DEVNODES_CHANGED, WM_DEVICECHANGE,
+};
 
 /// How long to wait for more messages: Windows sends one for each volume, and one stick can have several.
 const SETTLE: Duration = Duration::from_millis(250);
@@ -15,6 +17,7 @@ const SETTLE: Duration = Duration::from_millis(250);
 thread_local! {
     /// Tells the task that lists the drives, while the window it follows is there.
     static CHANGED: RefCell<Option<async_channel::Sender<()>>> = const { RefCell::new(None) };
+    static VOLUMES: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
 }
 
 /// Lists `explorer`'s drives again whenever Windows tells `window`, one of this thread's, that a drive came or went.
@@ -30,6 +33,12 @@ pub fn follow(window: Hwnd, explorer: &Entity<Explorer>, cx: &mut App) {
         while changed.recv().await.is_ok() {
             cx.background_executor().timer(SETTLE).await;
             while changed.try_recv().is_ok() {}
+            if !VOLUMES.replace(false) {
+                if explorer.update(cx, Explorer::refresh_devices).is_err() {
+                    return;
+                }
+                continue;
+            }
             let Ok(listing) = explorer.update(cx, Explorer::refresh_drives) else {
                 return;
             };
@@ -45,7 +54,11 @@ struct DriveMessages;
 impl Subclass for DriveMessages {
     fn message(_: Hwnd, message: &Message, next: Next<'_>) -> isize {
         let change = u32::try_from(message.wparam());
-        if message.id() == WM_DEVICECHANGE && matches!(change, Ok(DBT_DEVICEARRIVAL | DBT_DEVICEREMOVECOMPLETE)) {
+        let volume = matches!(change, Ok(DBT_DEVICEARRIVAL | DBT_DEVICEREMOVECOMPLETE));
+        if message.id() == WM_DEVICECHANGE && (volume || change == Ok(DBT_DEVNODES_CHANGED)) {
+            if volume {
+                VOLUMES.set(true);
+            }
             CHANGED.with_borrow(|changed| {
                 if let Some(changed) = changed {
                     unheard(changed.try_send(()), Unheard::Skippable);
@@ -57,6 +70,7 @@ impl Subclass for DriveMessages {
 
     fn destroyed(_: Hwnd) {
         CHANGED.set(None);
+        VOLUMES.set(false);
     }
 }
 
@@ -67,7 +81,6 @@ mod tests {
     use crate::explorer::fake::explorer_on_disk;
     use glint_win::message::{AppMessage, Procedure, Window, send_device_change};
     use gpui_kit::TestAppContext;
-    use windows::Win32::UI::WindowsAndMessaging::DBT_DEVNODES_CHANGED;
 
     /// Leaves every message to Windows.
     struct Quiet;

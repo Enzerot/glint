@@ -492,7 +492,7 @@ pub struct SidebarSettings {
     pub folder_tree: bool,
     /// The tree opens down to the folder shown, as File Explorer's "Expand to open folder".
     pub tree_follows: bool,
-    /// The sidebar's Quick access as tiles, two to a line; off, one place a line, each with the folder tree's
+    /// The sidebar's Quick access as tiles, three to a line; off, one place a line, each with the folder tree's
     /// arrow.
     pub sidebar_tiles: bool,
 }
@@ -574,7 +574,7 @@ impl WindowsIcons {
 /// The sidebar's Pinned section.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub struct PinnedSettings {
-    /// Whether its folders and files are tiles, two to a line, as [`SidebarSettings::sidebar_tiles`] says of Quick access. Off by default.
+    /// Whether its folders and files are tiles, two to a line. Off by default.
     pub tiles: bool,
 }
 

@@ -1072,9 +1072,8 @@ fn beside_the_island_no_number_of_the_words_is_cut(cx: &mut TestAppContext) {
     assert_eq!(drawn(384., "status-facts"), Some(some));
 }
 
-/// What the end says of how the folder was read is whole in any room: where a part of it has none, it isn't there.
 #[gpui_kit::test]
-fn beside_the_island_no_part_of_how_the_folder_was_read_is_cut(cx: &mut TestAppContext) {
+fn beside_the_island_folder_details_stay_compact_even_in_a_wide_window(cx: &mut TestAppContext) {
     let _guard = testing::lock();
     let mut win = window(cx);
     go(&mut win, "C:\\a");
@@ -1092,7 +1091,10 @@ fn beside_the_island_no_part_of_how_the_folder_was_read_is_cut(cx: &mut TestAppC
         assert!(button.size.width >= widest, "with more room it says no less");
         widest = button.size.width;
     }
-    assert!(widest > px(100.), "it says something at last: {widest:?}");
+    assert!(
+        widest > px(0.) && widest <= px(40.),
+        "a single details icon: {widest:?}"
+    );
 }
 
 /// Beside the island what is selected has a line of its own, and a folder's size comes under it a moment after

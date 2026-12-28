@@ -22,6 +22,7 @@ use crate::state::UiState;
 use crate::{actions, drops, i18n, shortcuts, state, t, theme};
 use glint_model::format::format_size;
 use glint_model::location::Location;
+use glint_win::shell::devices::PortableDevice;
 pub(crate) use model::is_ejectable;
 use model::{FolderCards, Step, card_width};
 use std::cell::{Cell, RefCell};
@@ -42,6 +43,32 @@ pub enum ThisPcEvent {
 }
 
 impl EventEmitter<ThisPcEvent> for ThisPc {}
+
+pub(super) fn open_device(device: PortableDevice, cx: &mut App) {
+    let name = device.name().to_owned();
+    crate::explorer::explorer(cx).update(cx, |_, cx| {
+        cx.spawn(async move |this, cx| {
+            let opened = cx
+                .background_spawn(async move {
+                    glint_core::shell::in_sta(move || device.open())
+                        .map_err(|e| e.to_string())
+                        .and_then(|answer| answer.map_err(|e| e.message()))
+                })
+                .await;
+            if let Err(message) = opened {
+                this.update(cx, |this, cx| {
+                    cx.emit(ExplorerEvent::Notice(crate::explorer::Notice::CannotOpen {
+                        path: name,
+                        message,
+                    }));
+                    this.refresh_drives(cx).detach();
+                })
+                .ok();
+            }
+        })
+        .detach();
+    });
+}
 
 /// A known folder's tile: Home, Desktop, Documents…
 struct KnownTile {
@@ -107,6 +134,7 @@ pub struct ThisPc {
     /// Their tiles, none where they aren't shown.
     known: Vec<KnownTile>,
     drives: Vec<DriveTile>,
+    devices: Vec<(PortableDevice, FocusHandle)>,
     totals: Option<model::Totals>,
     /// The width of the content, measured while painting: the arrow keys need the columns of each grid.
     width: Rc<Cell<Pixels>>,
@@ -158,6 +186,7 @@ impl ThisPc {
             shows_folders: true,
             known: Vec::new(),
             drives: Vec::new(),
+            devices: Vec::new(),
             totals: None,
             width: Rc::new(Cell::new(px(0.))),
             scroll: ScrollHandle::new(),
@@ -176,7 +205,7 @@ impl ThisPc {
     /// the keyboard stays where it was.
     fn rebuild(&mut self, cx: &mut Context<Self>) {
         self.shows_folders = state::settings(cx).this_pc.folders;
-        let (known, drives) = {
+        let (known, drives, devices) = {
             let explorer = crate::explorer::explorer(cx);
             let explorer = explorer.read(cx);
             let known = if self.shows_folders {
@@ -184,7 +213,7 @@ impl ThisPc {
             } else {
                 Arc::default()
             };
-            (known, explorer.drives().clone())
+            (known, explorer.drives().clone(), explorer.devices().clone())
         };
         let old_known: Vec<FocusHandle> = self.known.iter().map(|k| k.focus.clone()).collect();
         let known_tiles: Vec<KnownTile> = known
@@ -215,6 +244,17 @@ impl ThisPc {
 
         self.known = known_tiles;
         self.drives = drive_tiles;
+        self.devices = devices
+            .iter()
+            .map(|device| {
+                let focus = self
+                    .devices
+                    .iter()
+                    .find(|(old, _)| old == device)
+                    .map_or_else(|| cx.focus_handle().tab_stop(true), |(_, handle)| handle.clone());
+                (device.clone(), focus)
+            })
+            .collect();
         self.totals = model::totals(&drives);
         cx.notify();
     }
@@ -237,6 +277,7 @@ impl ThisPc {
             .iter()
             .map(|k| &k.focus)
             .chain(self.drives.iter().map(|d| &d.focus))
+            .chain(self.devices.iter().map(|(_, focus)| focus))
     }
 
     /// The tile that has the keyboard, by its index (folders first).
@@ -246,12 +287,7 @@ impl ThisPc {
 
     /// The focus handle of the tile at `index` (folders first).
     fn focus_at(&self, index: usize) -> Option<&FocusHandle> {
-        let known = self.known.len();
-        if index < known {
-            self.known.get(index).map(|k| &k.focus)
-        } else {
-            self.drives.get(index - known).map(|d| &d.focus)
-        }
+        self.focus_handles().nth(index)
     }
 
     /// Where the tile of the folder or drive at `path` was painted last, if it has one: where a flight into it
@@ -502,7 +538,7 @@ impl ThisPc {
             return;
         }
         let Some(current) = self.focused_tile(window) else {
-            let last = (self.known.len() + self.drives.len()).saturating_sub(1);
+            let last = (self.known.len() + self.drives.len() + self.devices.len()).saturating_sub(1);
             match event.keystroke.key.as_str() {
                 _ if event.keystroke.modifiers.modified() => {}
                 "up" | "down" | "left" | "right" | "home" => self.go_to_tile(0, window, cx),
@@ -538,6 +574,8 @@ impl ThisPc {
             "enter" | "space" => {
                 if let Some(path) = self.path_at(current) {
                     self.open(&path, cx);
+                } else if let Some((device, _)) = self.devices.get(current - self.known.len() - self.drives.len()) {
+                    open_device(device.clone(), cx);
                 }
                 cx.stop_propagation();
                 return;
@@ -549,7 +587,7 @@ impl ThisPc {
             current,
             step,
             self.known.len(),
-            self.drives.len(),
+            self.drives.len() + self.devices.len(),
             columns_known,
             columns_drives,
         );
@@ -624,6 +662,10 @@ impl Render for ThisPc {
 
         let drive_places = Rc::clone(&self.drive_bounds);
         let known = self.known.len();
+        let devices =
+            self.devices.iter().enumerate().map(|(i, (device, focus))| {
+                Self::render_device(i, device, focus, drive_card(self.drives.len() + i), &t)
+            });
         let drives = self
             .drives
             .iter()
@@ -639,7 +681,8 @@ impl Render for ThisPc {
             .items_stretch()
             .flex_wrap()
             .gap(space(3.))
-            .children(drives);
+            .children(drives)
+            .children(devices);
 
         let drives = div().child(devices_header(self.totals, &t)).child(drive_grid);
 

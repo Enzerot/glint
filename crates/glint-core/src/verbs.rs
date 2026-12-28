@@ -4,6 +4,7 @@
 //! copy's exe, so only an installed copy adds them: one the setup program installed (its uninstaller
 //! takes them out again: installer/hooks.nsh), or one Scoop installed, run through the app's
 //! `current` link (`scoop uninstall` takes them out: the manifest from scripts/package-manifests.mjs).
+//! A local release can opt in by keeping a .glint-fork file next to its exe at a fixed location.
 //! Any copy that starts and finds them running an exe that's gone points them at itself or removes
 //! them, except a portable one, which leaves them alone: they are never its own. File Explorer is never left
 //! running a missing program. Turning an option off removes exactly what turning it on added, and puts back
@@ -25,7 +26,7 @@ use std::io;
 /// How File Explorer's entries stand, as whether this copy may change them and which are on.
 #[derive(Default, Debug, PartialEq, Eq)]
 pub struct Integration {
-    /// Whether this copy can turn them on: the setup program or Scoop installed it, or it is portable.
+    /// Whether this copy can turn them on: an installed copy, a marked local release, or a portable copy.
     pub available: bool,
     /// This copy is the Microsoft Store's, which Windows keeps out of File Explorer's settings.
     pub store: bool,
@@ -114,7 +115,7 @@ pub fn leave() {
 
 /// The current user's registry and the exe its entries run, for the Run key too (Start with Windows), the Jump
 /// List and the tray's File Explorer entries.
-pub use imp::{installed_exe, launch_exe};
+pub use imp::{installed_exe, launch_exe, local_fork};
 
 /// Whether a double-click on a folder opens it in Glint (its entry is the folders' default): then File Explorer's
 /// callers reach Glint too, an app's "Show in folder" among them.
@@ -138,7 +139,7 @@ mod imp {
     use glint_win::registry::{self, Value};
     use std::io;
     use std::path::{Path, PathBuf};
-    use std::sync::{Mutex, PoisonError};
+    use std::sync::{Mutex, OnceLock, PoisonError};
 
     /// Folders, the empty space in a folder, and drives.
     const PLACES: [&str; 3] = [r"Directory\shell", r"Directory\Background\shell", r"Drive\shell"];
@@ -770,17 +771,28 @@ mod imp {
         }
     }
 
-    /// The exe the entries can run for as long as this copy is installed: the one the setup program
-    /// installed, or a Scoop copy's through its `current` link. A portable copy, one that was only
-    /// unpacked or a dev build has none, as it could be moved or deleted with nothing to take the
-    /// entries out. (A portable copy's own entries go by themselves.)
+    fn has_fork_marker(exe: &Path) -> bool {
+        exe.with_file_name(".glint-fork").is_file()
+    }
+
+    /// Whether this copy was marked as a local fork when it started.
+    #[must_use]
+    pub fn local_fork() -> bool {
+        static MARKED: OnceLock<bool> = OnceLock::new();
+        *MARKED.get_or_init(|| std::env::current_exe().is_ok_and(|exe| has_fork_marker(&exe)))
+    }
+
+    /// The stable exe for the entries: the setup program's, Scoop's through its current link, or a
+    /// marked local release. A portable copy's own entries go by themselves.
     #[must_use]
     pub fn installed_exe() -> Option<PathBuf> {
         let exe = std::env::current_exe().ok()?;
         if crate::installed_by_setup() {
             Some(exe)
         } else {
-            scoop_current(&exe)
+            scoop_current(&exe).or_else(|| {
+                (!cfg!(debug_assertions) && !crate::packaged() && !is_portable() && local_fork()).then_some(exe)
+            })
         }
     }
 
@@ -1289,6 +1301,19 @@ mod imp {
             fn drop(&mut self) {
                 let _ = std::fs::remove_dir_all(&self.0);
             }
+        }
+
+        #[test]
+        fn only_a_file_beside_the_exe_marks_a_local_fork() {
+            let root = TempDir(std::env::temp_dir().join(format!("GlintTests-{}-fork", std::process::id())));
+            let exe = root.0.join("Glint.exe");
+            let marker = root.0.join(".glint-fork");
+            std::fs::create_dir_all(&marker).unwrap();
+            assert!(!has_fork_marker(&exe));
+            std::fs::remove_dir(&marker).unwrap();
+            std::fs::write(&marker, "").unwrap();
+            assert!(has_fork_marker(&exe));
+            assert!(!has_fork_marker(&root.0.join(r"other\Glint.exe")));
         }
 
         #[test]

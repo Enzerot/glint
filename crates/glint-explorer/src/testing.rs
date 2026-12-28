@@ -40,6 +40,7 @@ pub fn read_of(text: &str) -> glint_core::fsx::TextPreview {
         binary: false,
         encoding: None,
         guessed: false,
+        utf8: Some(glint_core::fsx::Utf8::Plain),
     }
 }
 

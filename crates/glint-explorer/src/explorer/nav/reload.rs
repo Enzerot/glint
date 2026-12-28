@@ -284,6 +284,7 @@ impl Explorer {
     /// size later.
     #[must_use = "dropping the task cancels the read; `.detach()` it to let it run"]
     pub fn refresh_drives(&mut self, cx: &mut Context<Self>) -> Task<()> {
+        self.refresh_devices(cx);
         let asked = Some(cx.background_executor().now());
         let reading = self.source.drives();
         cx.spawn(async move |this, cx| {
@@ -303,6 +304,23 @@ impl Explorer {
                 .ok();
             }
         })
+    }
+
+    /// Listing shell devices independently keeps a slow device from holding up ordinary drives.
+    pub(crate) fn refresh_devices(&mut self, cx: &mut Context<Self>) {
+        let reading = self.source.devices();
+        self.device_listing = Some(cx.spawn(async move |this, cx| {
+            if let Some(devices) = reading.await {
+                this.update(cx, |this, cx| {
+                    if this.devices.as_ref() != devices.as_slice() {
+                        this.devices = devices.into();
+                        cx.emit(ExplorerEvent::DrivesChanged);
+                        cx.notify();
+                    }
+                })
+                .ok();
+            }
+        }));
     }
 
     /// Shows what a drive says that wasn't quick enough for the list.

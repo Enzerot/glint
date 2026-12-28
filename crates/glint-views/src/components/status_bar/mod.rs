@@ -747,9 +747,16 @@ impl Render for StatusBar {
         let deep = self.deep(cx);
         let rolls = (self.rolled_size.step(deep.bytes), self.rolled_inside.step(deep.inside));
         let insight = self.insight(cx);
-        let frozen = |tab| self.explorer.read(cx).frozen_info(tab).is_some();
-        let news = insight.is_some() || self.summary.tab.is_some_and(frozen);
-        let wide = wide.with_room_for(&Work::of(&self.summary), thumbs.as_ref(), news, window);
+        let wide = if crate::perf::show_timings() {
+            let frozen = |tab| self.explorer.read(cx).frozen_info(tab).is_some();
+            let news = insight.is_some() || self.summary.tab.is_some_and(frozen);
+            wide.with_room_for(&Work::of(&self.summary), thumbs.as_ref(), news, window)
+        } else {
+            Wide {
+                told: Told::Nothing,
+                ..wide
+            }
+        };
         // What is selected, on a line of its own beside the island, stands half a line lower when nothing is
         // under it. A folder's size comes there a moment after the folder is selected: the line's room is kept
         // for that moment, so nothing moves. When the room is given up, or a line comes later still, what is

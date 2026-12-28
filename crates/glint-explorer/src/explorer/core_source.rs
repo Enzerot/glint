@@ -161,6 +161,11 @@ impl Source for CoreSource {
         })
     }
 
+    fn devices(&self) -> Fut<Option<Vec<glint_win::shell::devices::PortableDevice>>> {
+        let running = async_runtime::spawn_blocking(|| glint_core::shell::in_sta(glint_win::shell::devices::connected));
+        Box::pin(async move { running.await.ok()?.ok()?.ok() })
+    }
+
     fn known_folders(&self) -> Fut<Vec<KnownFolder>> {
         let running = async_runtime::spawn_blocking(known_folders);
         Box::pin(async move { running.await.unwrap_or_default() })

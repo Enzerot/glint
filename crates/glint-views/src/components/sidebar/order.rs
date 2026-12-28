@@ -167,7 +167,7 @@ impl Sidebar {
         let section = self.rows.get(ix).is_some_and(Row::is_title);
         let goes_along = |row: &&Row| match row.plain() {
             Row::Folder(_) | Row::Note { .. } => true,
-            Row::Place(_) | Row::Group(_) | Row::Search(_) | Row::Label(_) | Row::Tag(_) => section,
+            Row::Place(_) | Row::Device(_) | Row::Group(_) | Row::Search(_) | Row::Label(_) | Row::Tag(_) => section,
             Row::Heading { .. }
             | Row::Offer { .. }
             | Row::Workspaces
@@ -202,7 +202,7 @@ impl Sidebar {
     }
 
     /// The title of the section that row `ix` is in, which may be itself, and that section.
-    fn title_of(&self, ix: usize) -> Option<(usize, SidebarSection)> {
+    pub(super) fn title_of(&self, ix: usize) -> Option<(usize, SidebarSection)> {
         let mut upward = self.rows.get(..=ix)?.iter().enumerate().rev();
         upward.find_map(|(at, row)| match row.plain() {
             Row::Heading { section, .. } => Some((at, *section)),
@@ -227,18 +227,15 @@ impl Sidebar {
             (bounds.top() <= at.y && at.y < bounds.bottom()).then_some((line, bounds))
         });
         let (row, second_half) = match line {
-            Some((Line::Pair(first, second), bounds)) => {
+            Some((Line::Tiles { first, count, columns }, bounds)) => {
                 let from_start = if crate::i18n::is_rtl() {
                     bounds.right() - at.x
                 } else {
                     at.x - bounds.left()
                 };
-                // Two tiles, so four halves.
-                let along = 4. * (from_start / bounds.size.width);
-                match second {
-                    Some(second) if along >= 2. => (*second, along >= 3.),
-                    _ => (*first, along >= 1.),
-                }
+                let along = glint_model::num::nearest_f32(*columns) * (from_start / bounds.size.width);
+                let cell = glint_model::num::saturating_usize(along.floor()).min(count - 1);
+                (first + cell, along >= glint_model::num::nearest_f32(cell) + 0.5)
             }
             Some((line, bounds)) => (line.rows().first().copied()?, at.y >= bounds.center().y),
             None => (self.rows.len().checked_sub(1)?, true),
@@ -379,10 +376,8 @@ impl Sidebar {
         let within = |at: Pixels, end: Pixels| at.clamp(px(1.), (end - px(1.)).max(px(1.)));
         let mark = div().absolute().rounded_full().bg(t.primary);
         if self.rows.get(row)?.is_tile() {
-            // At the start of the line, in its middle or at its end.
-            let second = matches!(self.lines.get(at), Some(Line::Pair(_, Some(second))) if *second == row);
-            let halves = f32::from(u8::from(second) + u8::from(landing.after));
-            let x = within(line.size.width * 0.5 * halves, line.size.width) - px(1.);
+            let edge = self.lines.get(at)?.tile_edge(row, landing.after)?;
+            let x = within(line.size.width * edge, line.size.width) - px(1.);
             let top = (line.top() - list.top()).max(px(0.));
             let bottom = (line.bottom() - list.top()).min(list.size.height);
             let mark = mark.top(top).h((bottom - top).max(px(0.))).w(px(2.));

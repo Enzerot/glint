@@ -8,7 +8,7 @@ use crate::kit::{isolate, ltr_unit};
 use crate::t;
 use glint_model::entries::{FileEntry, RawEntry, with_details};
 use glint_model::file_types::{Kind, kind_of, type_label};
-use glint_model::format::{format_date, format_day_shared, format_duration, format_size, plural};
+use glint_model::format::{format_date, format_day_shared, format_size, plural};
 use glint_model::i18n::Language;
 use glint_model::num::nearest_f32;
 use gpui_kit::SharedString;
@@ -85,8 +85,6 @@ pub(super) struct World {
     pub(super) counts: SharedString,
     pub(super) selected: SharedString,
     pub(super) size: SharedString,
-    /// How long the folder took to be shown.
-    pub(super) shown: SharedString,
     pub(super) drives: [Drive; 2],
 }
 
@@ -131,7 +129,6 @@ impl World {
             counts: i18n::join(&counts, Separator::Dot).into(),
             selected: selected.into(),
             size,
-            shown: t!("shown in {time}", time = ltr_unit(format_duration(96.))),
             drives: [drive('C', t!("Local Disk"), 0.92), drive('D', t!("Drive"), 0.57)],
         }
     }

@@ -71,7 +71,7 @@ pub(super) struct Place {
     pub added: Option<Added>,
     /// The sidebar has room for the tree's arrows (the "Folder tree" setting): places keep clear of them.
     pub gutter: bool,
-    /// Drawn as a tile, two to a line (Quick access, unless it is shown as a list).
+    /// Drawn as a tile instead of a list row.
     pub tile: bool,
 }
 
@@ -288,6 +288,7 @@ pub(super) enum Row {
         first: bool,
     },
     Place(Place),
+    Device(glint_win::shell::devices::PortableDevice),
     /// A pinned group of folders.
     Group(Group),
     Folder(Folder),
@@ -338,7 +339,7 @@ impl Row {
         matches!(self.plain(), Row::Heading { .. })
     }
 
-    /// Whether it is drawn as a tile, two to a line.
+    /// Whether it is drawn as a tile.
     pub(super) fn is_tile(&self) -> bool {
         matches!(self.plain(), Row::Place(place) if place.tile)
     }
@@ -361,6 +362,7 @@ impl Row {
             // It may be a place of the sidebar's too.
             Row::Place(p) if p.added == Some(Added::Offered) => format!("o:{}", p.location.map_key()),
             Row::Place(p) => format!("p:{}", p.location.map_key()),
+            Row::Device(device) => format!("device:{}", device.name()),
             Row::Group(group) => format!("g:{}", group.id),
             Row::Folder(f) => format!("f:{}", f.location.map_key()),
             Row::Note { depth, .. } => format!("n:{depth}"),
@@ -440,7 +442,7 @@ impl Row {
     }
 }
 
-/// Which sections are tiles, two places to a line. In a list each place has a line, and opens its folders there.
+/// Which sections are tiles. In a list each place has a line, and opens its folders there.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub(super) struct Tiled {
     /// `settings.sidebar.sidebar_tiles`.
@@ -466,6 +468,7 @@ pub(super) struct Inputs<'a> {
     pub location: &'a Location,
     pub known: &'a [KnownFolder],
     pub drives: &'a [Drive],
+    pub devices: &'a [glint_win::shell::devices::PortableDevice],
     /// The cloud drives, none unless they are wanted (`settings.clouds.in_sidebar`).
     pub clouds: &'a [CloudDrive],
     pub pinned: &'a [Location],
@@ -735,12 +738,23 @@ fn offered(i: &Inputs, folder: &Location) -> Place {
 }
 
 /// Quick access: Recent, Gallery, then the known folders, without the hidden ones, and the pinned places that were put
-/// there. As tiles they are two to a line and have no tree (a tile has no room to hang folders from); as a list each
+/// there. As tiles they have no tree (a tile has no room to hang folders from); as a list each
 /// opens its folders as a drive does.
 fn push_quick_access(rows: &mut Vec<Row>, i: &Inputs) {
     let (recent, gallery) = (i.shows(&SidebarPart::Recent), i.shows(&SidebarPart::Gallery));
     let known = i.known.iter().filter(|k| i.shows(&SidebarPart::Known(k.id)));
-    let known: Vec<(&KnownFolder, Location)> = known.map(|k| (k, Location::from_path(&k.path))).collect();
+    let mut known: Vec<(&KnownFolder, Location)> = known.map(|k| (k, Location::from_path(&k.path))).collect();
+    if i.tiles.quick_access {
+        known.sort_by_key(|(k, _)| match k.id {
+            KnownId::Home => 0,
+            KnownId::Desktop => 1,
+            KnownId::Downloads => 2,
+            KnownId::Documents => 3,
+            KnownId::Pictures => 4,
+            KnownId::Videos => 5,
+            KnownId::Music => 6,
+        });
+    }
     // A pinned one that is a known folder there is there once.
     let mut pins = i.pins_of(SidebarSection::QuickAccess);
     pins.retain(|p| !known.iter().any(|(_, place)| place.same(p)));
@@ -920,6 +934,9 @@ fn push_this_pc(rows: &mut Vec<Row>, i: &Inputs) {
     }
     for d in i.drives_of(SidebarSection::ThisPc) {
         push_drive(rows, i, d);
+    }
+    if i.offer.is_none() {
+        rows.extend(i.devices.iter().cloned().map(Row::Device));
     }
     for cloud in i.clouds {
         push_cloud(rows, i, cloud);
@@ -1102,12 +1119,15 @@ fn push_searches(rows: &mut Vec<Row>, i: &Inputs) {
 }
 
 /// One line of the sidebar's list: the rows it draws, by their places in the rows. Most rows are a line each;
-/// tiles go two to a line, the labels are one line of dots after their title, and the tags are chips after theirs.
+/// tiles share a line, the labels are one line of dots after their title, and the tags are chips after theirs.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(super) enum Line {
     One(usize),
-    /// Two tiles side by side; a last odd one has the line's first half to itself.
-    Pair(usize, Option<usize>),
+    Tiles {
+        first: usize,
+        count: usize,
+        columns: usize,
+    },
     /// The labels' title and their dots: rows `from..to`.
     Dots {
         heading: usize,
@@ -1123,11 +1143,18 @@ pub(super) enum Line {
 }
 
 impl Line {
+    pub(super) fn tile_edge(&self, ix: usize, after: bool) -> Option<f32> {
+        let Self::Tiles { first, columns, .. } = *self else {
+            return None;
+        };
+        Some(glint_model::num::nearest_f32(ix - first + usize::from(after)) / glint_model::num::nearest_f32(columns))
+    }
+
     /// The rows the line draws, in order.
     pub(super) fn rows(&self) -> Vec<usize> {
         match self {
             Line::One(ix) => vec![*ix],
-            Line::Pair(a, b) => std::iter::once(*a).chain(*b).collect(),
+            Line::Tiles { first, count, .. } => (*first..first + count).collect(),
             Line::Dots { heading, from, to } | Line::Chips { heading, from, to } => {
                 std::iter::once(*heading).chain(*from..*to).collect()
             }
@@ -1138,7 +1165,7 @@ impl Line {
     pub(super) fn holds(&self, ix: usize) -> bool {
         match self {
             Line::One(a) => *a == ix,
-            Line::Pair(a, b) => *a == ix || *b == Some(ix),
+            Line::Tiles { first, count, .. } => (*first..first + count).contains(&ix),
             Line::Dots { heading, from, to } | Line::Chips { heading, from, to } => {
                 *heading == ix || (*from..*to).contains(&ix)
             }
@@ -1150,7 +1177,11 @@ impl Line {
 pub(super) fn lines(rows: &[Row]) -> Vec<Line> {
     let mut out = Vec::new();
     let mut ix = 0;
+    let mut columns = 2;
     while ix < rows.len() {
+        if let Row::Heading { section, .. } = &rows[ix] {
+            columns = if *section == SidebarSection::QuickAccess { 3 } else { 2 };
+        }
         // How many rows from `from` on are of the kind `is`.
         let run = |from: usize, is: fn(&Row) -> bool| rows[from..].iter().take_while(|r| is(r)).count();
         match &rows[ix] {
@@ -1187,9 +1218,13 @@ pub(super) fn lines(rows: &[Row]) -> Vec<Line> {
                 ix += 1 + n;
             }
             row if row.is_tile() => {
-                let next = rows.get(ix + 1).is_some_and(Row::is_tile).then_some(ix + 1);
-                out.push(Line::Pair(ix, next));
-                ix += 1 + usize::from(next.is_some());
+                let count = rows[ix..].iter().take(columns).take_while(|row| row.is_tile()).count();
+                out.push(Line::Tiles {
+                    first: ix,
+                    count,
+                    columns,
+                });
+                ix += count;
             }
             _ => {
                 out.push(Line::One(ix));
@@ -1380,6 +1415,7 @@ mod tests {
                 location: &Location::parse(path),
                 known: &self.known,
                 drives: &self.drives,
+                devices: &[],
                 clouds: &self.clouds,
                 pinned: &pinned,
                 files: &self.files,
@@ -1417,6 +1453,7 @@ mod tests {
                 Row::Folder(f) => format!("{}> {}", " ".repeat(f.depth), f.name),
                 Row::Note { reason, .. } => format!("! {reason}"),
                 Row::Search(s) => format!("? {}", s.query),
+                Row::Device(device) => device.name().to_owned(),
                 Row::Label(l) => format!("~ {}", l.name),
                 Row::Tag(t) => format!("# {}", t.name),
                 Row::Workspaces => "Workspaces".to_string(),
@@ -1838,8 +1875,8 @@ mod tests {
         let plans = place(&rows, 5);
         assert!(plans.is_pin() && plans.tile && plans.tree.is_none() && !plans.gutter);
         assert_eq!(
-            lines(&rows)[1..4],
-            [Line::Pair(1, Some(2)), Line::Pair(3, Some(4)), Line::Pair(5, Some(6))]
+            lines(&rows)[1..3].iter().map(Line::rows).collect::<Vec<_>>(),
+            [vec![1, 2, 3], vec![4, 5, 6]]
         );
 
         // With what comes with Glint hidden they are what the title is for, the Documents that was pinned with them.
@@ -2007,7 +2044,18 @@ mod tests {
         world.tiles.quick_access = true;
         let rows = world.edit_rows();
         assert!(!rows.contains(&Row::Reset));
-        assert_eq!(lines(&rows)[..3], [Line::One(0), Line::One(1), Line::Pair(2, Some(3))]);
+        assert_eq!(
+            lines(&rows)[..3],
+            [
+                Line::One(0),
+                Line::One(1),
+                Line::Tiles {
+                    first: 2,
+                    count: 2,
+                    columns: 2
+                }
+            ]
+        );
     }
 
     #[test]
@@ -2380,7 +2428,32 @@ mod tests {
     }
 
     #[test]
-    fn quick_access_as_tiles_has_no_tree_and_goes_two_to_a_line() {
+    fn quick_access_tiles_share_a_grid_with_the_users_pins() {
+        let mut world = World::new();
+        world.known.extend([
+            known(KnownId::Desktop, r"C:\Desktop"),
+            known(KnownId::Downloads, r"C:\Downloads"),
+            known(KnownId::Pictures, r"C:\Pictures"),
+            known(KnownId::Videos, r"C:\Videos"),
+        ]);
+        world.hidden = ["recent", "gallery", "home"].map(String::from).into();
+        world.pinned = vec![r"D:\Work".to_string()];
+        world.quick_pins = world.pinned.iter().cloned().collect();
+        world.tiles.quick_access = true;
+        let rows = world.rows("", true);
+        assert_eq!(
+            describe(&rows)[1..7],
+            ["Desktop", "Downloads", "Documents", "Pictures", "Videos", "Work"]
+        );
+        let grid = lines(&rows);
+        assert_eq!(grid[1].rows(), [1, 2, 3]);
+        assert_eq!(grid[2].rows(), [4, 5, 6]);
+        assert_eq!(grid[1].tile_edge(3, false), Some(2. / 3.));
+        assert_eq!(grid[2].tile_edge(6, true), Some(1.));
+    }
+
+    #[test]
+    fn quick_access_as_tiles_has_no_tree_and_goes_three_to_a_line() {
         let mut world = World::new();
         world.tiles.quick_access = true;
         world.tree.set_open("C:\\Users\\me", true);
@@ -2415,13 +2488,32 @@ mod tests {
             rows.iter()
                 .any(|r| matches!(r, Row::Place(p) if !p.tile && p.tree.is_some()))
         );
-        // Two to a line; a fifth has the first half of its line.
+        // Three columns, even with only one or two tiles left.
         assert_eq!(
             &lines(&rows)[..3],
-            [Line::One(0), Line::Pair(1, Some(2)), Line::Pair(3, Some(4))]
+            [
+                Line::One(0),
+                Line::Tiles {
+                    first: 1,
+                    count: 3,
+                    columns: 3
+                },
+                Line::Tiles {
+                    first: 4,
+                    count: 1,
+                    columns: 3
+                }
+            ]
         );
         world.known.push(known(KnownId::Pictures, "C:\\Users\\me\\Pictures"));
-        assert_eq!(lines(&world.rows("", true))[3], Line::Pair(5, None));
+        assert_eq!(
+            lines(&world.rows("", true))[2],
+            Line::Tiles {
+                first: 4,
+                count: 2,
+                columns: 3
+            }
+        );
         // As a list every row has a line of its own, and Home's folder is back.
         world.tiles.quick_access = false;
         let rows = world.rows("", true);
@@ -2465,7 +2557,14 @@ mod tests {
         assert_eq!(pins.iter().map(|pin| pin.tile).collect::<Vec<_>>(), [true, true, false]);
         assert!(pins[..2].iter().all(|pin| pin.tree.is_none() && !pin.gutter));
         assert!(pins[2].tree.is_some(), "a share is in Network, which is a list");
-        assert_eq!(lines(&rows)[6], Line::Pair(6, Some(7)));
+        assert_eq!(
+            lines(&rows)[6],
+            Line::Tiles {
+                first: 6,
+                count: 2,
+                columns: 2
+            }
+        );
     }
 
     #[test]

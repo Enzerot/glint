@@ -13,7 +13,7 @@ use glint_kit::testing::passes_on;
 use glint_model::format::format_duration;
 use glint_model::location::Location;
 use glint_model::store::ViewMode;
-use gpui_kit::test::{TestQueryExt as _, TestWindowExt as _};
+use gpui_kit::test::{TestQueryExt as _, TestWindowExt};
 use gpui_kit::{ElementId, Entity, TestAppContext, VisualTestContext};
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
@@ -629,7 +629,7 @@ fn run_of(cx: &mut VisualTestContext, lane: &str) -> Option<thumbnail::ThumbRun>
 }
 
 #[gpui_kit::test]
-fn the_thumbnails_of_the_grid_show_in_the_bar_once_they_come(cx: &mut TestAppContext) {
+fn the_thumbnails_of_the_grid_are_timed_in_the_details_only(cx: &mut TestAppContext) {
     let _guard = testing::lock();
     let mut setup = setup_with(
         cx,
@@ -663,11 +663,10 @@ fn the_thumbnails_of_the_grid_show_in_the_bar_once_they_come(cx: &mut TestAppCon
     settle(&mut setup.visual, |cx| {
         run_of(cx, &lane).is_some_and(|run| run.found > 0 && run.pending == 0)
     });
-    // The line says how many came and how long they took, and the stage in the details says the same.
     let run = run_of(&mut setup.visual, &lane).expect("the burst is timed");
     let burst = Thumbs::of(&run);
     let counted = summary::thumbs_line(&burst);
-    assert_eq!(role_of(&mut setup.visual, &counted), Some(Role::Status));
+    assert!(!has(&mut setup.visual, &counted));
     click(&mut setup, "status-bar-details");
     let stage = summary::thumbs_stage(&burst).expect("done thumbnails have a stage");
     let row = format!("{} · {}, {}", stage.label, stage.detail, format_duration(stage.ms));
@@ -734,7 +733,7 @@ fn the_details_time_the_folder_sizes_after_reading_the_folder(cx: &mut TestAppCo
 }
 
 #[gpui_kit::test]
-fn the_work_line_says_what_the_folder_sizes_took_once_they_are_measured(cx: &mut TestAppContext) {
+fn folder_sizes_are_measured_without_a_persistent_timing_line(cx: &mut TestAppContext) {
     let _guard = testing::lock();
     let mut setup = setup(cx, index(IndexState::Off, vec![]), Ok(index(IndexState::On, vec![])));
     go(&mut setup, "C:\\a");
@@ -749,18 +748,12 @@ fn the_work_line_says_what_the_folder_sizes_took_once_they_are_measured(cx: &mut
         "not while it is being measured"
     );
     drop(gate);
+    let bar = setup.bar.clone();
     settle(&mut setup.visual, |cx| {
-        cx.update(|window, cx| {
-            window.render_frame(cx);
-            window
-                .elements()
-                .iter()
-                .any(|e| e.label().is_some_and(|l| l.starts_with("pdu sized")))
-        })
+        cx.update(TestWindowExt::render_frame);
+        bar.read_with(cx, |bar, _| bar.summary.sized.is_some())
     });
-    let said = label_starting(&mut setup, "pdu sized").unwrap_or_default();
-    // The files in the folder, and the one inside `sub`; the fake disk measures in 1.5 ms.
-    assert_eq!(said, "pdu sized 601 B in 1.5 ms");
+    assert!(label_starting(&mut setup, "pdu sized").is_none());
     assert_eq!(bar_summary(&setup).sized.map(|s| s.total), Some(601));
     // The breakdown counts the folder's bytes now: `sub` holds one byte.
     let folders = bar_summary(&setup)

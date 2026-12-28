@@ -275,6 +275,8 @@ pub struct Explorer {
     pub(super) drives_asked: Option<Instant>,
     /// Waits for the drives that weren't quick enough for that list.
     pub(super) late_drives: Option<Task<()>>,
+    pub(super) devices: Arc<[glint_win::shell::devices::PortableDevice]>,
+    pub(super) device_listing: Option<Task<()>>,
     pub(super) known: Arc<[KnownFolder]>,
     /// The plugins, for the pages that they add (`pages.rs`).
     pub(super) plugins: Arc<[Plugin]>,
@@ -368,6 +370,8 @@ impl Explorer {
             drives: Arc::from(Vec::new()),
             drives_asked: None,
             late_drives: None,
+            devices: Arc::default(),
+            device_listing: None,
             known: Arc::from(Vec::new()),
             plugins: Arc::from(Vec::new()),
             known_reading: None,
@@ -536,6 +540,12 @@ impl Explorer {
     #[must_use]
     pub fn drives(&self) -> &Arc<[Drive]> {
         &self.drives
+    }
+
+    /// Portable devices in This PC. These have no filesystem path for Glint's file operations.
+    #[must_use]
+    pub fn devices(&self) -> &Arc<[glint_win::shell::devices::PortableDevice]> {
+        &self.devices
     }
 
     /// Home, Desktop… as found at start.

@@ -236,7 +236,13 @@ impl StatusBar {
             line.element(wide.docked && !wide.reaches(Room::ExtraLarge), cx)
         } else if s.has_listing {
             // The folder's work, with its details one click away (the popover).
-            let work = Work::of(s);
+            let work = if crate::perf::show_timings()
+                || matches!(s.engine, Some(explorer::Engine::Archive(_) | explorer::Engine::Index))
+            {
+                Work::of(s)
+            } else {
+                Work::Nothing
+            };
             self.work_button(&work, wide, scanning, thumbs, t, cx)
         } else {
             row_start()
@@ -530,7 +536,11 @@ impl StatusBar {
         cx: &mut Context<Self>,
     ) -> AnyElement {
         let (title, pieces) = Self::work_pieces(work, wide, t);
-        let pieces = self.fade_in(pieces, cx);
+        let pieces = if crate::perf::show_timings() {
+            self.fade_in(pieces, cx)
+        } else {
+            pieces
+        };
         let trigger = Button::new("status-bar-details")
             .custom(
                 ButtonCustomVariant::new(cx)
@@ -605,8 +615,10 @@ impl StatusBar {
                     work_row(glyph, lead, shown, sized, wide).into_any_element(),
                 )
             }
-            // Nothing to say about the folder yet: the button still opens the popover, with its breakdown.
-            Work::Nothing | Work::Search { .. } => (None, div().into_any_element()),
+            Work::Nothing | Work::Search { .. } => (
+                Some(t!("Folder details")),
+                icon(IconName::Info).size_3p5().into_any_element(),
+            ),
         }
     }
 

@@ -103,11 +103,13 @@ impl Table {
             .test_support()
             .text_color(t.muted_foreground)
             .child(rtl_line(counts));
-        let read_in = div()
-            .font_family(theme::mono_font(cx))
-            .text_size(theme::size::XXS)
-            .text_color(t.muted_foreground)
-            .child(format_duration(table.elapsed_ms));
+        let read_in = crate::perf::show_timings().then(|| {
+            div()
+                .font_family(theme::mono_font(cx))
+                .text_size(theme::size::XXS)
+                .text_color(t.muted_foreground)
+                .child(format_duration(table.elapsed_ms))
+        });
         Some(
             row_start()
                 .flex_wrap()
@@ -115,7 +117,7 @@ impl Table {
                 .gap(space(2.))
                 .child(format)
                 .child(counts)
-                .child(read_in),
+                .children(read_in),
         )
     }
 

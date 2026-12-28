@@ -3,7 +3,7 @@
 //!
 //! glint-core's `video_frames` reads the frames with Media Foundation's source reader, in the BGRA GPUI draws;
 //! [`frames_of`] makes each a picture, on a background thread. The frames of the last few videos are kept
-//! (`BUDGET` bytes of them) so running the pointer over a tile again is at once.
+//! (`BUDGET` bytes of them) so running the pointer over a tile again is at once. They expire with unseen pictures.
 //!
 //! Frames a [`Scrub`] drew are let go of the GPU's atlas when the pointer leaves, and by
 //! [`crate::components::preview::picture::release_retired`] if the tile goes away first.
@@ -11,6 +11,7 @@
 use super::engine::clock;
 use super::sources::player_sources;
 use super::{PlayerSources, retire};
+use crate::components::preview::picture;
 use crate::explorer::same_item;
 use crate::kit::prelude::*;
 use crate::{t, theme};
@@ -116,10 +117,30 @@ impl Key {
     }
 }
 
+struct Kept {
+    key: Key,
+    frames: Arc<Frames>,
+    /// No overlay held these frames at the last round of [`let_go_unshown`] or asked for them since.
+    unshown: bool,
+}
+
 thread_local! {
     /// Frames read before, newest last. Kept apart from the overlays, which live only while the pointer is on their
     /// tile.
-    static CACHE: RefCell<Vec<(Key, Arc<Frames>)>> = const { RefCell::new(Vec::new()) };
+    static CACHE: RefCell<Vec<Kept>> = const { RefCell::new(Vec::new()) };
+}
+
+/// Drops frames unused for a whole round of [`picture::rest_later`]. Whether any are left.
+pub(in crate::components::preview) fn let_go_unshown() -> bool {
+    CACHE.with_borrow_mut(|cache| {
+        cache.retain_mut(|kept| {
+            let shown = Arc::strong_count(&kept.frames) > 1;
+            let stays = shown || !kept.unshown;
+            kept.unshown = !shown;
+            stays
+        });
+        !cache.is_empty()
+    })
 }
 
 fn cached(key: &Key) -> Option<Arc<Frames>> {
@@ -127,9 +148,10 @@ fn cached(key: &Key) -> Option<Arc<Frames>> {
         let mut cache = cache.borrow_mut();
         let at = cache
             .iter()
-            .position(|(kept, _)| kept.width == key.width && kept.same_video(key))?;
-        let found = cache.remove(at);
-        let frames = found.1.clone();
+            .position(|kept| kept.key.width == key.width && kept.key.same_video(key))?;
+        let mut found = cache.remove(at);
+        found.unshown = false;
+        let frames = found.frames.clone();
         cache.push(found);
         Some(frames)
     })
@@ -139,13 +161,17 @@ fn cached(key: &Key) -> Option<Arc<Frames>> {
 fn remember(key: Key, frames: Arc<Frames>) {
     CACHE.with(|cache| {
         let mut cache = cache.borrow_mut();
-        cache.retain(|(kept, _)| {
-            !same_item(&kept.path, &key.path) || (kept.same_video(&key) && kept.width != key.width)
+        cache.retain(|kept| {
+            !same_item(&kept.key.path, &key.path) || (kept.key.same_video(&key) && kept.key.width != key.width)
         });
-        cache.push((key, frames));
-        let mut total: usize = cache.iter().map(|(_, f)| f.cost()).sum();
+        cache.push(Kept {
+            key,
+            frames,
+            unshown: false,
+        });
+        let mut total: usize = cache.iter().map(|kept| kept.frames.cost()).sum();
         while total > BUDGET && cache.len() > 1 {
-            total -= cache.remove(0).1.cost();
+            total -= cache.remove(0).frames.cost();
         }
     });
 }
@@ -252,6 +278,7 @@ impl Scrub {
                 this.loading = None;
                 if let Some(frames) = frames {
                     remember(key, frames.clone());
+                    picture::rest_later(cx);
                     this.changing(cx, |this| this.frames = Some(frames));
                 }
                 cx.notify();
@@ -385,6 +412,7 @@ impl Render for Scrub {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use gpui_kit::TestAppContext;
 
     fn video(count: u32, width: u32, height: u32, seconds: f64) -> glint_core::scrub::VideoFrames {
         glint_core::scrub::VideoFrames {
@@ -460,6 +488,39 @@ mod tests {
             "another width is another read"
         );
         assert_eq!(cached(&key("C:\\a.mp4", 10, 1, 64)).map(|f| f.seconds), Some(1.));
+    }
+
+    #[gpui_kit::test]
+    fn scrub_frames_expire_only_after_a_whole_round_without_an_overlay(cx: &mut TestAppContext) {
+        use crate::components::preview::player::{fake, sources::init_with};
+        use crate::explorer::fake::file;
+
+        let video = file("C:\\media", "rest.mp4", 100, 1);
+        let key = Key::of(&video, 64);
+        let answers = Rc::new(fake::Answers::default());
+        let frames = small(1);
+        let image = Arc::downgrade(&frames.images[0]);
+        *answers.frames.borrow_mut() = Some(frames);
+        let overlay = cx.update(|cx| {
+            init_with(cx, fake::sources(&Rc::default(), &answers));
+            cx.new(|cx| Scrub::new(&video, 64, cx))
+        });
+        overlay.update(cx, Scrub::enter);
+        cx.run_until_parked();
+        drop(answers.frames.take());
+        let round = || {
+            cx.executor().advance_clock(std::time::Duration::from_secs(60));
+            cx.run_until_parked();
+        };
+        round();
+        round();
+        cx.update(|_| drop(overlay));
+        round();
+        drop(cached(&key).expect("a tile just left is still cached"));
+        round();
+        assert!(image.upgrade().is_some(), "a cache hit gives the frames another round");
+        round();
+        assert!(image.upgrade().is_none(), "the pixels are freed without a new hover");
     }
 
     #[test]

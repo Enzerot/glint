@@ -119,7 +119,7 @@ Release notes: [1.0.0](https://github.com/shadijhade/glint/releases/tag/v1.0.0) 
 | | the same files in a solid 7z | 54,001 items | 60 ms |
 | | a folder in the zip after that | 500 items | 8.9 ms |
 
-Each time runs from pressing Enter until everything is on screen, as the app's status bar reports it: the median of 5 runs, with the files already in Windows' cache (as when you browse back and forth). Intel Core Ultra 7 265K, NVMe SSD, Windows 11, release build. The status bar shows the time for every folder and search, so you can check these numbers on your own PC; built from source, `npm run bench` measures folders, search, copies and start-up for you.
+Each time runs from pressing Enter until everything is on screen: the median of 5 runs, with the files already in Windows' cache (as when you browse back and forth). Intel Core Ultra 7 265K, NVMe SSD, Windows 11, release build. Open **Folder details** to see the timings for a folder. Launch with `GLINT_FRAME_LOG=1` or `GLINT_FRAME_STATS=<file>` to show inline timings. From source, `npm run bench` measures folders, search, copies and start-up.
 
 <sub>¹ From the moment Windows makes the process to the folder painted in its window, the median of 7 starts. Most of it is Windows loading the display driver (155 ms), which Glint does on a thread of its own while the rest of it starts.</sub>
 
@@ -244,7 +244,7 @@ A tour of what Glint does. **Every feature, in detail: [docs/features.md](docs/f
 </tr>
 </table>
 
--   **A sidebar that is all in sight.** Quick access as tiles, two to a line, the drives right under your pinned folders, the labels as a line of dots and the tags as chips. Every section folds to its title.
+-   **A sidebar that is all in sight.** Quick access as tiles, three to a line, the drives right under your pinned folders, the labels as a line of dots and the tags as chips. Every section folds to its title.
 -   **Tabs** in each pane, listed whole in the side rail and back when you start Glint again. Rest the pointer on a background tab, or on a parent folder in the address bar, and a card says what's in it.
 -   **Named workspaces.** Save the window's tabs, panes, split, views and scroll places under a name, and switch between them from the sidebar or `Ctrl+K`.
 -   **Hop mode.** `Alt+J` puts letters on every tab, crumb, place and visible file in both panes: type them to go there, as a click would.
@@ -354,7 +354,7 @@ A tour of what Glint does. **Every feature, in detail: [docs/features.md](docs/f
 | A folder's past | Previous versions, one item at a time | Time Machine: shadow copies and the change journal on one timeline, with Restore |
 | Renaming many files | One name for all, numbered (1), (2)… | Patterns, numbering, dates, find and replace, or by example, with a preview and Undo |
 | Checksums | Not shown (PowerShell's `Get-FileHash`) | SHA-256, BLAKE3 and CRC32 in the File X-Ray, compared with one you paste |
-| Timing | Not shown | In the status bar, for every folder and search |
+| Timing | Not shown | In folder details and in the status bar during performance diagnostics |
 
 ## Keyboard shortcuts
 

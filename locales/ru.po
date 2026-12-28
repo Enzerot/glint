@@ -4227,7 +4227,7 @@ msgstr "Наведение порядка"
 #: crates/glint-model/src/sidebar.rs
 #: crates/glint-views/src/components/miniature/rail.rs
 msgid "Quick access"
-msgstr "Быстрый доступ"
+msgstr "Избранное"
 
 #: crates/glint-model/src/sidebar.rs
 #: crates/glint-views/src/components/settings/transfer.rs
@@ -12355,6 +12355,26 @@ msgstr "Лист сохранён в файл CSV"
 msgid "Couldn't save the sheet"
 msgstr "Не удалось сохранить лист"
 
+#: crates/glint-views/src/components/preview/text/edit.rs
+msgid "Discard changes?"
+msgstr "Сбросить несохранённые изменения?"
+
+#: crates/glint-views/src/components/preview/text/edit.rs
+msgid "Discard changes"
+msgstr "Сбросить изменения"
+
+#: crates/glint-views/src/components/preview/text/edit.rs
+msgid "Saving…"
+msgstr "Сохранение…"
+
+#: crates/glint-views/src/components/preview/text/edit.rs
+msgid "Couldn't save the file"
+msgstr "Не удалось сохранить файл"
+
+#: crates/glint-views/src/components/preview/text/edit.rs
+msgid "The file changed on disk. Your edits are still here."
+msgstr "Файл изменился на диске. Правки остались в редакторе."
+
 #: crates/glint-views/src/components/preview/sheet.rs
 msgid "This workbook is damaged, or isn't a workbook inside."
 msgstr "Эта книга повреждена, или внутри это не книга."
@@ -13447,7 +13467,7 @@ msgid ""
 "Quick access is a list then, and the preview is beside the files"
 msgstr ""
 "Узкая полоса значков, пока на неё не наведён указатель: так у файлов больше "
-"места. Быстрый доступ при этом показан списком, а предпросмотр — рядом с "
+"места. Избранное при этом показано списком, а предпросмотр — рядом с "
 "файлами"
 
 #: crates/glint-views/src/components/settings/files.rs
@@ -13460,7 +13480,7 @@ msgid ""
 "Drives, Quick access and pinned folders open with their arrow to show the "
 "folders in them"
 msgstr ""
-"Диски, Быстрый доступ и закреплённые папки раскрываются стрелкой и "
+"Диски, Избранное и закреплённые папки раскрываются стрелкой и "
 "показывают вложенные папки"
 
 #: crates/glint-views/src/components/settings/files.rs
@@ -13492,7 +13512,7 @@ msgstr ""
 #: crates/glint-views/src/components/settings/files.rs
 #: crates/glint-views/src/components/settings/pages.rs
 msgid "Quick access as tiles"
-msgstr "Быстрый доступ плитками"
+msgstr "Избранное плитками"
 
 #: crates/glint-views/src/components/settings/files.rs
 msgid ""
@@ -16095,11 +16115,11 @@ msgstr "Насколько список файлов и предпросмотр
 
 #: crates/glint-views/src/components/sidebar/draw.rs
 msgid "Show Quick access as a list"
-msgstr "Показать Быстрый доступ списком"
+msgstr "Показать Избранное списком"
 
 #: crates/glint-views/src/components/sidebar/draw.rs
 msgid "Show Quick access as tiles"
-msgstr "Показать Быстрый доступ плитками"
+msgstr "Показать Избранное плитками"
 
 #: crates/glint-views/src/components/sidebar/draw.rs
 msgid "Show Pinned as a list"
@@ -16187,7 +16207,7 @@ msgstr ""
 
 #: crates/glint-views/src/components/sidebar/drop.rs
 msgid "Pin to Quick access"
-msgstr "Закрепить в Быстром доступе"
+msgstr "Закрепить в «Избранном»"
 
 #: crates/glint-views/src/components/sidebar/edit.rs
 msgid "Alt+Shift+Up and Alt+Shift+Down move it"
@@ -16237,7 +16257,7 @@ msgstr "Не удалось найти, у чего есть тег «{tag}»"
 
 #: crates/glint-views/src/components/sidebar/pins.rs
 msgid "Move to Quick access"
-msgstr "Переместить в Быстрый доступ"
+msgstr "Переместить в «Избранное»"
 
 #: crates/glint-views/src/components/sidebar/pins.rs
 msgid "Move to Pinned"

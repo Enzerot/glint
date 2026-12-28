@@ -445,11 +445,15 @@ pub(crate) fn search_text(find: &FindInfo) -> SharedString {
         [
             Some(engine),
             find.fuzzy.then(|| t!("fuzzy")),
-            Some(t!(
-                "{found} found in {time}",
-                found = found,
-                time = format_took(find.elapsed)
-            )),
+            Some(if crate::perf::show_timings() {
+                t!(
+                    "{found} found in {time}",
+                    found = found,
+                    time = format_took(find.elapsed)
+                )
+            } else {
+                t!("{label}: {value}", label = t!("Results"), value = found)
+            }),
             find.limited.then(|| t!("stopped at the limit")),
         ]
         .into_iter()
@@ -1054,14 +1058,14 @@ mod tests {
         };
         assert_eq!(
             search_text(&done),
-            "index + fd · fuzzy · 15 found in 1.23 s · stopped at the limit"
+            "index + fd · fuzzy · Results: 15 · stopped at the limit"
         );
         let bare = FindInfo {
             found: 0,
             elapsed: Duration::from_millis(4),
             ..Default::default()
         };
-        assert_eq!(search_text(&bare), "0 found in 4.0 ms");
+        assert_eq!(search_text(&bare), "Results: 0");
     }
 
     #[test]
@@ -1094,7 +1098,7 @@ mod tests {
                 search_text(&running),
                 dotted(vec!["index".into(), t!("searching… {found} found", found = 12)])
             );
-            let found = t!("{found} found in {time}", found = 15, time = format_took(done.elapsed));
+            let found = t!("{label}: {value}", label = t!("Results"), value = 15);
             assert_eq!(
                 search_text(&done),
                 dotted(vec![

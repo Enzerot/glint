@@ -46,6 +46,7 @@ use crate::persistence::Persistence;
 use crate::platform::file_dialog;
 use crate::state::UiState;
 use crate::{persistence, state, t, theme};
+pub(crate) use draw::favorite_art;
 pub use foot::foot_buttons;
 use glint_core::fsx::CloudDrive;
 use glint_model::entries::{FileEntry, RawEntry, with_details};
@@ -200,6 +201,7 @@ struct Seen {
     location: Location,
     known: Arc<[crate::explorer::KnownFolder]>,
     drives: Arc<[crate::explorer::Drive]>,
+    devices: Arc<[glint_win::shell::devices::PortableDevice]>,
     plugins: Arc<[Plugin]>,
     listing: Option<SeenListing>,
     switches: Switches,
@@ -518,7 +520,7 @@ impl Sidebar {
     /// What the rows are built from now, and the folder shown's listing (which the tree is told about, and `Seen`
     /// holds only weakly).
     fn gather(&self, cx: &App) -> (Seen, Option<ShownListing>) {
-        let (location, known, drives, plugins, listing) = {
+        let (location, known, drives, devices, plugins, listing) = {
             let e = self.explorer.read(cx);
             // The tree holds its folders as text.
             let listing = tree_listing(e).map(|l| (l.path.text().into_owned(), l.entries.clone()));
@@ -526,6 +528,7 @@ impl Sidebar {
                 e.current_location().clone(),
                 e.known_folders().clone(),
                 e.drives().clone(),
+                e.devices().clone(),
                 e.plugins().clone(),
                 listing,
             )
@@ -563,6 +566,7 @@ impl Sidebar {
         let seen = Seen {
             known,
             drives,
+            devices,
             plugins,
             listing: listing.as_ref().map(|(_, entries)| SeenListing::of(entries)),
             location,
@@ -683,6 +687,7 @@ impl Sidebar {
             location: &now.location,
             known: &now.known,
             drives: &now.drives,
+            devices: &now.devices,
             clouds: self.shown_clouds(&now),
             pinned: &now.pinned,
             files: &now.pinned_files,
@@ -749,6 +754,7 @@ impl Sidebar {
             && seen.location == *e.current_location()
             && Arc::ptr_eq(&seen.known, e.known_folders())
             && Arc::ptr_eq(&seen.drives, e.drives())
+            && Arc::ptr_eq(&seen.devices, e.devices())
             && Arc::ptr_eq(&seen.plugins, e.plugins())
             && seen.switches
                 == Switches {
@@ -1014,6 +1020,7 @@ fn row_name(row: &Row) -> String {
     match row {
         Row::Heading { section, .. } => t!(section.title()).to_string(),
         Row::Edit(edit) => row_name(&edit.row),
+        Row::Device(device) => device.name().to_owned(),
         Row::Place(p) => match &p.label {
             Label::Fixed(text) => t!(*text).to_string(),
             Label::Plain(text) => text.to_string(),

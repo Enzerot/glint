@@ -69,7 +69,7 @@ pub(super) fn start_tray(cx: &mut App, in_tray: bool) {
         while let Ok(ask) = heard.recv().await {
             match ask {
                 TrayAsk::QuickSearch => cx.update(quick_search),
-                TrayAsk::Quit => cx.update(|cx| cx.quit()),
+                TrayAsk::Quit => cx.update(super::quit_from_tray),
             }
         }
     })

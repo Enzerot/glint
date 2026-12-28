@@ -224,22 +224,29 @@ fn wsl_distros() -> Vec<Drive> {
         if !sub.starts_with('{') {
             continue;
         }
-        if let Some(name) = glint_win::registry::get_string(&format!(r"{lxss}\{sub}"), "DistributionName") {
-            let trimmed = name.trim();
-            if !trimmed.is_empty() && !trimmed.to_ascii_lowercase().starts_with("docker-desktop") {
-                distros.push(Drive {
-                    path: format!(r"\\wsl.localhost\{trimmed}"),
-                    label: trimmed.to_string(),
-                    kind: DriveKind::Wsl,
-                    fs: "WSL".into(),
-                    total: 0,
-                    free: 0,
-                });
-            }
+        if let Some(name) = glint_win::registry::get_string(&format!(r"{lxss}\{sub}"), "DistributionName")
+            && let Some(drive) = wsl_drive(&name)
+        {
+            distros.push(drive);
         }
     }
     distros.sort_by_key(|d| d.label.to_ascii_lowercase());
     distros
+}
+
+fn wsl_drive(name: &str) -> Option<Drive> {
+    let name = name.trim();
+    if matches!(name, "" | "." | "..") || name.contains(['/', '\\', ':']) {
+        return None;
+    }
+    Some(Drive {
+        path: format!(r"\\wsl.localhost\{name}"),
+        label: name.to_owned(),
+        kind: DriveKind::Wsl,
+        fs: "WSL".into(),
+        total: 0,
+        free: 0,
+    })
 }
 
 /// What a drive says of itself. `so_far` is told its kind, for which no disk has to start.
@@ -272,4 +279,21 @@ fn drive_info(letter: char, so_far: &dyn Fn(&Drive)) -> Drive {
     drive.total = space.total;
     drive.free = space.available;
     drive
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn registered_wsl_distributions_include_docker() {
+        for name in ["docker-desktop", "docker-desktop-data", "Ubuntu"] {
+            let drive = wsl_drive(name).expect("registered distro");
+            assert_eq!(drive.kind, DriveKind::Wsl);
+            assert_eq!(drive.path, format!(r"\\wsl.localhost\{name}"));
+        }
+        for invalid in [" ", "..", r"Ubuntu\root"] {
+            assert!(wsl_drive(invalid).is_none());
+        }
+    }
 }

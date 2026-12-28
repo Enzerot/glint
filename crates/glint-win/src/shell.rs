@@ -6,6 +6,7 @@
 pub mod associations;
 mod context_menu;
 pub mod copy_engine;
+pub mod devices;
 pub mod drag;
 mod explorer_command;
 pub mod home;

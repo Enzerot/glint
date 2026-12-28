@@ -133,7 +133,7 @@ impl Sidebar {
             .find_map(|(line, cells)| cells.iter().position(|&ix| ix == cursor).map(|cell| (line, cell)))
     }
 
-    /// Moves the keyboard `delta` lines away: to the tile in the same half of a line of tiles, else to the line's
+    /// Moves the keyboard `delta` lines away: to the tile in the same column, else to the line's
     /// first row. Where every row has a line to itself that is the next row, as it always was.
     fn step(&mut self, delta: isize, cx: &mut Context<Self>) -> bool {
         let stops = self.stops();

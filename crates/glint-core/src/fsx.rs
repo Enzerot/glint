@@ -42,7 +42,7 @@ use std::io;
 use std::path::{Path, PathBuf};
 use std::time::Instant;
 pub(crate) use text_preview::text_start;
-pub use text_preview::{MOST_TEXT, TextPreview, read_text_preview};
+pub use text_preview::{EditError, MOST_TEXT, TextPreview, Utf8, read_text_preview};
 pub use unreported::{Unreported, unreported};
 pub use win::{Fingerprint, fingerprint, has_subfolder, probe, read_dir, read_some, stat, stat_sized};
 use windows::Win32::Foundation::WIN32_ERROR;
