@@ -219,6 +219,18 @@ impl Look {
         self.preview.update(cx, |preview, cx| preview.show(entry, window, cx));
     }
 
+    /// A draft was saved or discarded. Read the file even if its listing hasn't caught up yet.
+    pub(super) fn reload(&mut self, entry: &FileEntry, window: &mut Window, cx: &mut Context<Self>) {
+        self.closes = None;
+        self.preview.update(cx, |preview, cx| {
+            *preview = Handover::new(entry, Place::QuickLook, window, cx);
+            preview.set_maximized(self.maximized, cx);
+            cx.notify();
+        });
+        window.focus(&self.focus, cx);
+        cx.notify();
+    }
+
     /// Says where the item it was given last is in the list its owner goes through.
     pub fn set_position(&mut self, position: Option<Position>, window: &mut Window, cx: &mut Context<Self>) {
         // The item's preview may be new, and not know its place yet.
@@ -281,6 +293,13 @@ impl Look {
             .p_0()
             // Escape and Enter are the box's, not the dialog layer's.
             .keyboard(false)
+            .on_cancel(|_, window, cx| {
+                if super::text::Editing::at(Place::QuickLook, cx).is_some() {
+                    super::quick_look::close(window, cx);
+                    return false;
+                }
+                true
+            })
             .child(content.clone())
         });
         // The dialog layer takes the focus when it opens; the box takes it from there, so its keys arrive.

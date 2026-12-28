@@ -7,13 +7,14 @@ use crate::explorer::{FileOp, MoveItem, Taken};
 use glint_model::file_types::DataFormat;
 
 #[gpui_kit::test]
-fn a_file_that_is_empty_or_unreadable_is_told_so(cx: &mut TestAppContext) {
+fn an_empty_text_opens_an_editor_and_an_unreadable_document_says_why(cx: &mut TestAppContext) {
     let _guard = testing::lock();
     let mut env = setup(cx);
     let path = env.path("notes.txt");
     env.fake.texts.borrow_mut().insert(path, Ok(read_of("")));
     env.select("notes.txt");
-    assert!(env.has("This file is empty."));
+    assert!(env.has_id("text-preview"));
+    assert!(!env.has_id("text-editing"));
     let path = env.path("readme.md");
     env.fake
         .texts

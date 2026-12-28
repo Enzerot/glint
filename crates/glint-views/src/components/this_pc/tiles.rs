@@ -16,7 +16,7 @@ impl ThisPc {
         let (primary, accent, ring) = (t.primary, t.accent, t.ring);
         let name = SharedString::from(device.name().to_owned());
         let device = device.clone();
-        let open = t!("Open in File Explorer");
+        let open = t!("Open in Glint");
         row_start()
             .id(("this-pc-device", index))
             .role(Role::Button)
@@ -37,7 +37,7 @@ impl ThisPc {
             .cursor_pointer()
             .hover(|style| style.border_color(primary.opacity(0.4)).bg(accent))
             .active(|style| style.border_color(primary.opacity(0.65)))
-            .on_click(move |_, _, cx| super::open_device(device.clone(), cx))
+            .on_click(move |_, window, cx| crate::dialogs::device::open(device.clone(), window, cx))
             .child(icon(IconName::Usb).size_6().text_color(primary))
             .child(
                 col()
@@ -53,7 +53,7 @@ impl ThisPc {
                             .child(open),
                     ),
             )
-            .child(icon(IconName::ExternalLink).size_4().text_color(t.muted_foreground))
+            .child(icon(forward_icon()).size_4().text_color(t.muted_foreground))
     }
 
     /// A folder tile: a click opens it, a middle click opens it in a new tab, a right click asks for the menu.

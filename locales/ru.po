@@ -154,6 +154,7 @@ msgid "it can't be decompressed ({why})"
 msgstr "он не распаковывается ({why})"
 
 #: crates/glint-core/src/archive/damage.rs
+#: crates/glint-views/src/dialogs/device.rs
 msgid "an entry has the unsafe name “{name}”"
 msgstr "запись имеет небезопасное имя «{name}»"
 
@@ -657,6 +658,7 @@ msgid "Two items would be renamed to “{name}”."
 msgstr "Два элемента будут переименованы в «{name}»."
 
 #: crates/glint-core/src/batch_rename.rs
+#: crates/glint-views/src/dialogs/device.rs
 msgid "“{name}” already exists in this folder."
 msgstr "«{name}» уже существует в этой папке."
 
@@ -715,6 +717,7 @@ msgstr "{items} не удалось вернуть: {names}."
 #: crates/glint-views/src/dialogs/batch_rename/dialog.rs
 #: crates/glint-views/src/dialogs/batch_rename/model.rs
 #: crates/glint-views/src/dialogs/comment.rs
+#: crates/glint-views/src/dialogs/device.rs
 #: crates/glint-views/src/dialogs/history/words.rs
 #: crates/glint-views/src/dialogs/marks_export.rs
 #: crates/glint-views/src/dialogs/marks_import.rs
@@ -753,6 +756,7 @@ msgstr "{n} элемент"
 #: crates/glint-views/src/dialogs/batch_rename/dialog.rs
 #: crates/glint-views/src/dialogs/batch_rename/model.rs
 #: crates/glint-views/src/dialogs/comment.rs
+#: crates/glint-views/src/dialogs/device.rs
 #: crates/glint-views/src/dialogs/history/words.rs
 #: crates/glint-views/src/dialogs/marks_export.rs
 #: crates/glint-views/src/dialogs/marks_import.rs
@@ -821,6 +825,7 @@ msgid "The folder isn't there any more, or has no data of Glint's in it."
 msgstr "Папки больше нет, или в ней нет данных Glint."
 
 #: crates/glint-core/src/data_folder.rs crates/glint-core/src/shell/error.rs
+#: crates/glint-views/src/dialogs/device.rs
 msgid "Couldn't copy {name}: {error}"
 msgstr "Не удалось скопировать {name}: {error}"
 
@@ -2422,6 +2427,7 @@ msgstr "Недоступно, пока показаны результаты п�
 
 #: crates/glint-explorer/src/explorer/into_folder.rs
 #: crates/glint-views/src/components/file_list/calm.rs
+#: crates/glint-views/src/dialogs/device.rs
 msgid "This folder is empty"
 msgstr "Эта папка пуста"
 
@@ -2723,7 +2729,7 @@ msgid "Forward"
 msgstr "Вперёд"
 
 #: crates/glint-explorer/src/platform/window_state.rs
-#: crates/glint-kit/src/actions.rs
+#: crates/glint-kit/src/actions.rs crates/glint-views/src/dialogs/device.rs
 msgid "Up"
 msgstr "Вверх"
 
@@ -2847,6 +2853,7 @@ msgstr "Повторить"
 #: crates/glint-views/src/components/palette/commands/groups.rs
 #: crates/glint-views/src/components/preview/frame/menu.rs
 #: crates/glint-views/src/dialogs/cleanup/rules.rs
+#: crates/glint-views/src/dialogs/device.rs
 msgid "Select all"
 msgstr "Выделить всё"
 
@@ -3043,6 +3050,7 @@ msgstr "Сетка: обычный размер"
 #: crates/glint-views/src/components/palette/commands/groups.rs
 #: crates/glint-views/src/components/settings/tools.rs
 #: crates/glint-views/src/dialogs/cleanup/dialog/chrome.rs
+#: crates/glint-views/src/dialogs/device.rs
 #: crates/glint-views/src/dialogs/history/chrome.rs
 #: crates/glint-views/src/dialogs/plugin/market/view.rs
 #: crates/glint-views/src/dialogs/timeline/chrome.rs
@@ -3214,6 +3222,7 @@ msgstr "«{name}»"
 #: crates/glint-views/src/components/pane_bars/mod.rs
 #: crates/glint-views/src/components/preview/frame/menu.rs
 #: crates/glint-views/src/components/preview/frame.rs
+#: crates/glint-views/src/components/preview/text/edit.rs
 #: crates/glint-views/src/dialogs/marks_export.rs
 #: crates/glint-views/src/dialogs/marks_import/happened.rs
 #: crates/glint-views/src/dialogs/marks_import.rs
@@ -3226,6 +3235,8 @@ msgstr "{free} свободно из {total}"
 
 #. an accessible name made of a label and its value, as "Size: 2 KB" or "SHA-256: 3a7f…".
 #: crates/glint-kit/src/kit.rs
+#: crates/glint-views/src/components/quick_search/search.rs
+#: crates/glint-views/src/components/status_bar/summary.rs
 msgid "{label}: {value}"
 msgstr "{label}: {value}"
 
@@ -3244,6 +3255,7 @@ msgstr "Переход к папкам"
 #: crates/glint-views/src/components/settings/pages.rs
 #: crates/glint-views/src/components/style/knobs.rs
 #: crates/glint-views/src/components/theme_gallery/stage.rs
+#: crates/glint-views/src/dialogs/device.rs
 #: crates/glint-views/src/dialogs/shortcuts.rs
 msgid "Files"
 msgstr "Файлы"
@@ -5250,6 +5262,13 @@ msgid "The Microsoft Store keeps Glint up to date"
 msgstr "Microsoft Store поддерживает Glint в актуальном состоянии"
 
 #: crates/glint-ui/src/about.rs
+#: crates/glint-views/src/components/settings/general.rs
+#: crates/glint-views/src/components/settings/keyboard.rs
+#: crates/glint-views/src/components/settings/overview.rs
+msgid "Off"
+msgstr "Выкл."
+
+#: crates/glint-ui/src/about.rs
 msgid "Updates are off in a debug build"
 msgstr "Обновления отключены в отладочной сборке"
 
@@ -5481,6 +5500,7 @@ msgstr "Скопировать данные этого Glint"
 #: crates/glint-views/src/components/settings/themes.rs
 #: crates/glint-views/src/components/settings/tools.rs
 #: crates/glint-views/src/dialogs/cleanup/dialog/notices.rs
+#: crates/glint-views/src/dialogs/device.rs
 #: crates/glint-views/src/dialogs/marks_export.rs
 #: crates/glint-views/src/dialogs/media_tools.rs
 #: crates/glint-views/src/dialogs/plugin/market/about.rs
@@ -5519,6 +5539,7 @@ msgstr "Нужно скопировать {size}"
 
 #: crates/glint-ui/src/data_folder/dialog.rs
 #: crates/glint-views/src/components/copy_queue/job.rs
+#: crates/glint-views/src/dialogs/device.rs
 msgid "Copying"
 msgstr "Копирование"
 
@@ -6906,6 +6927,7 @@ msgstr "Выбор папки"
 
 #: crates/glint-views/src/components/answer_bar/draw.rs
 #: crates/glint-views/src/components/pane_bars/mod.rs
+#: crates/glint-views/src/components/preview/text/edit.rs
 #: crates/glint-views/src/components/sidebar/workspaces.rs
 #: crates/glint-views/src/components/style/saving.rs
 #: crates/glint-views/src/dialogs/comment.rs
@@ -6951,6 +6973,7 @@ msgstr "Ещё"
 
 #: crates/glint-views/src/components/answer_bar/draw.rs
 #: crates/glint-views/src/components/copy_queue/mod.rs
+#: crates/glint-views/src/components/preview/text/edit.rs
 #: crates/glint-views/src/components/settings/keyboard.rs
 #: crates/glint-views/src/components/settings/transfer.rs
 #: crates/glint-views/src/dialogs/mod.rs
@@ -7168,6 +7191,7 @@ msgstr "Не удалось открыть эту папку"
 #: crates/glint-views/src/components/menus/view/draw.rs
 #: crates/glint-views/src/dialogs/cleanup/dialog/notices.rs
 #: crates/glint-views/src/dialogs/compare_files/pictures.rs
+#: crates/glint-views/src/dialogs/device.rs
 #: crates/glint-views/src/dialogs/plugin/market/view.rs
 msgid "Loading…"
 msgstr "Загрузка…"
@@ -8011,6 +8035,7 @@ msgid "Moving {what} to “{dest}”"
 msgstr "Перемещение в «{dest}»: {what}"
 
 #: crates/glint-views/src/components/copy_queue/job.rs
+#: crates/glint-views/src/dialogs/device.rs
 msgid "Copying {what} to “{dest}”"
 msgstr "Копирование в «{dest}»: {what}"
 
@@ -8052,6 +8077,7 @@ msgstr "В «{dest}» ничего не перемещено"
 
 #. some of the items didn't go; {total} is two or more. "Copied 17 of 31 items to “Backup”".
 #: crates/glint-views/src/components/copy_queue/job.rs
+#: crates/glint-views/src/dialogs/device.rs
 msgid "Copied {done} of {total} items to “{dest}”"
 msgstr "Скопировано в «{dest}»: {done} из {total}"
 
@@ -8395,6 +8421,7 @@ msgstr "Не удалось построить карту «{title}»"
 #: crates/glint-views/src/components/preview/plugin.rs
 #: crates/glint-views/src/components/preview/trouble.rs
 #: crates/glint-views/src/components/theme_gallery/wall.rs
+#: crates/glint-views/src/dialogs/device.rs
 #: crates/glint-views/src/dialogs/media_tools.rs
 #: crates/glint-views/src/dialogs/plugin/market/view.rs
 #: crates/glint-views/src/notices.rs
@@ -10420,6 +10447,7 @@ msgstr "Открытые вкладки"
 #: crates/glint-views/src/components/miniature/world.rs
 #: crates/glint-views/src/components/preview/pane/several.rs
 #: crates/glint-views/src/components/status_bar/summary.rs
+#: crates/glint-views/src/dialogs/device.rs
 msgid "{n} selected item"
 msgstr "{n} выделенный элемент"
 
@@ -10428,6 +10456,7 @@ msgstr "{n} выделенный элемент"
 #: crates/glint-views/src/components/miniature/world.rs
 #: crates/glint-views/src/components/preview/pane/several.rs
 #: crates/glint-views/src/components/status_bar/summary.rs
+#: crates/glint-views/src/dialogs/device.rs
 msgid "{n} selected items"
 msgstr "{n} выделенных элементов"
 
@@ -10440,11 +10469,6 @@ msgstr "{n} выделенный элемент"
 msgctxt "few"
 msgid "{n} selected items"
 msgstr "{n} выделенных элемента"
-
-#: crates/glint-views/src/components/miniature/world.rs
-#: crates/glint-views/src/components/status_bar/summary.rs
-msgid "shown in {time}"
-msgstr "показано за {time}"
 
 #: crates/glint-views/src/components/mosaic/mod.rs
 msgid "Resize the panes"
@@ -10842,6 +10866,8 @@ msgstr "Команда или папка"
 
 #: crates/glint-views/src/components/palette/mod.rs
 #: crates/glint-views/src/components/quick_search/mod.rs
+#: crates/glint-views/src/components/quick_search/search.rs
+#: crates/glint-views/src/components/status_bar/summary.rs
 msgid "Results"
 msgstr "Результаты"
 
@@ -11768,6 +11794,7 @@ msgid "Next item (Right)"
 msgstr "Следующий элемент (Right)"
 
 #: crates/glint-views/src/components/preview/look.rs
+#: crates/glint-views/src/components/preview/quick_look.rs
 msgid "Quick Look: {name}"
 msgstr "Быстрый просмотр: {name}"
 
@@ -12355,26 +12382,6 @@ msgstr "Лист сохранён в файл CSV"
 msgid "Couldn't save the sheet"
 msgstr "Не удалось сохранить лист"
 
-#: crates/glint-views/src/components/preview/text/edit.rs
-msgid "Discard changes?"
-msgstr "Сбросить несохранённые изменения?"
-
-#: crates/glint-views/src/components/preview/text/edit.rs
-msgid "Discard changes"
-msgstr "Сбросить изменения"
-
-#: crates/glint-views/src/components/preview/text/edit.rs
-msgid "Saving…"
-msgstr "Сохранение…"
-
-#: crates/glint-views/src/components/preview/text/edit.rs
-msgid "Couldn't save the file"
-msgstr "Не удалось сохранить файл"
-
-#: crates/glint-views/src/components/preview/text/edit.rs
-msgid "The file changed on disk. Your edits are still here."
-msgstr "Файл изменился на диске. Правки остались в редакторе."
-
 #: crates/glint-views/src/components/preview/sheet.rs
 msgid "This workbook is damaged, or isn't a workbook inside."
 msgstr "Эта книга повреждена, или внутри это не книга."
@@ -12610,6 +12617,31 @@ msgstr "Отметки не перенеслись: {files}"
 msgid "{files} not converted"
 msgstr "Не преобразовано: {files}"
 
+#: crates/glint-views/src/components/preview/text/edit.rs
+msgid "Saving…"
+msgstr "Сохранение…"
+
+#: crates/glint-views/src/components/preview/text/edit.rs
+msgid "Discard changes?"
+msgstr "Сбросить несохранённые изменения?"
+
+#: crates/glint-views/src/components/preview/text/edit.rs
+msgid "Discard changes"
+msgstr "Сбросить изменения"
+
+#: crates/glint-views/src/components/preview/text/edit.rs
+msgid "The file changed on disk. Your edits are still here."
+msgstr "Файл изменился на диске. Правки остались в редакторе."
+
+#: crates/glint-views/src/components/preview/text/edit.rs
+msgid "Couldn't save the file"
+msgstr "Не удалось сохранить файл"
+
+#: crates/glint-views/src/components/preview/text/edit.rs
+#: crates/glint-views/src/components/style/saving.rs
+msgid "Saved {name}"
+msgstr "Сохранено: {name}"
+
 #: crates/glint-views/src/components/preview/text/go_to.rs
 msgid "Go to line"
 msgstr "Перейти к строке"
@@ -12803,11 +12835,6 @@ msgid "{n}+"
 msgstr "{n}+"
 
 #: crates/glint-views/src/components/quick_search/search.rs
-#: crates/glint-views/src/components/status_bar/summary.rs
-msgid "{found} found in {time}"
-msgstr "найдено {found} за {time}"
-
-#: crates/glint-views/src/components/quick_search/search.rs
 msgid "nothing as typed, nor close"
 msgstr "нет ни точных, ни похожих"
 
@@ -12818,6 +12845,16 @@ msgstr "точных совпадений нет"
 #: crates/glint-views/src/components/quick_search/search.rs
 msgid "close matches: {found} found in {time}"
 msgstr "похожие: найдено {found} за {time}"
+
+#: crates/glint-views/src/components/quick_search/search.rs
+#: crates/glint-views/src/components/status_bar/summary.rs
+msgid "{found} found in {time}"
+msgstr "найдено {found} за {time}"
+
+#: crates/glint-views/src/components/quick_search/search.rs
+#: crates/glint-views/src/components/status_bar/summary.rs
+msgid "fuzzy"
+msgstr "нечёткий"
 
 #: crates/glint-views/src/components/quick_search/search.rs
 msgid "the best {n} shown"
@@ -13467,8 +13504,7 @@ msgid ""
 "Quick access is a list then, and the preview is beside the files"
 msgstr ""
 "Узкая полоса значков, пока на неё не наведён указатель: так у файлов больше "
-"места. Избранное при этом показано списком, а предпросмотр — рядом с "
-"файлами"
+"места. Избранное при этом показано списком, а предпросмотр — рядом с файлами"
 
 #: crates/glint-views/src/components/settings/files.rs
 #: crates/glint-views/src/components/settings/pages.rs
@@ -13480,8 +13516,8 @@ msgid ""
 "Drives, Quick access and pinned folders open with their arrow to show the "
 "folders in them"
 msgstr ""
-"Диски, Избранное и закреплённые папки раскрываются стрелкой и "
-"показывают вложенные папки"
+"Диски, Избранное и закреплённые папки раскрываются стрелкой и показывают "
+"вложенные папки"
 
 #: crates/glint-views/src/components/settings/files.rs
 #: crates/glint-views/src/components/settings/pages.rs
@@ -13645,6 +13681,7 @@ msgstr ""
 #: crates/glint-views/src/components/settings/files.rs
 #: crates/glint-views/src/components/settings/pages.rs
 #: crates/glint-views/src/components/style/knobs.rs
+#: crates/glint-views/src/dialogs/device.rs
 msgid "Preview"
 msgstr "Предпросмотр"
 
@@ -13878,12 +13915,6 @@ msgstr ""
 #: crates/glint-views/src/components/settings/general.rs
 msgid "Find files by name"
 msgstr "Поиск файлов по имени"
-
-#: crates/glint-views/src/components/settings/general.rs
-#: crates/glint-views/src/components/settings/keyboard.rs
-#: crates/glint-views/src/components/settings/overview.rs
-msgid "Off"
-msgstr "Выкл."
 
 #: crates/glint-views/src/components/settings/general.rs
 #: crates/glint-views/src/components/settings/pages.rs
@@ -14641,6 +14672,7 @@ msgid "Off: names are searched drive by drive"
 msgstr "Выкл.: имена ищутся диск за диском"
 
 #: crates/glint-views/src/components/settings/overview.rs
+#: crates/glint-views/src/dialogs/device.rs
 msgid "Stopped"
 msgstr "Остановлено"
 
@@ -15940,6 +15972,7 @@ msgid "Export…"
 msgstr "Экспорт…"
 
 #: crates/glint-views/src/components/settings/transfer.rs
+#: crates/glint-views/src/dialogs/device.rs
 msgid "Import…"
 msgstr "Импорт…"
 
@@ -16114,6 +16147,11 @@ msgid "How much of the picture the file list and the preview cover"
 msgstr "Насколько список файлов и предпросмотр закрывают изображение"
 
 #: crates/glint-views/src/components/sidebar/draw.rs
+#: crates/glint-views/src/components/this_pc/tiles.rs
+msgid "Open in Glint"
+msgstr "Открытые в Glint"
+
+#: crates/glint-views/src/components/sidebar/draw.rs
 msgid "Show Quick access as a list"
 msgstr "Показать Избранное списком"
 
@@ -16128,10 +16166,6 @@ msgstr "Показать Закреплённое списком"
 #: crates/glint-views/src/components/sidebar/draw.rs
 msgid "Show Pinned as tiles"
 msgstr "Показать Закреплённое плитками"
-
-#: crates/glint-views/src/components/sidebar/draw.rs
-msgid "Open in Glint"
-msgstr "Открытые в Glint"
 
 #: crates/glint-views/src/components/sidebar/draw.rs
 msgid "Used in {program}"
@@ -16765,10 +16799,6 @@ msgid "searching… {found} found"
 msgstr "поиск… найдено {found}"
 
 #: crates/glint-views/src/components/status_bar/summary.rs
-msgid "fuzzy"
-msgstr "нечёткий"
-
-#: crates/glint-views/src/components/status_bar/summary.rs
 #: crates/glint-views/src/dialogs/timeline/cards.rs
 msgid "from the index"
 msgstr "из индекса"
@@ -16852,6 +16882,10 @@ msgstr "Эскизы ({count})"
 #: crates/glint-views/src/components/status_bar/summary.rs
 msgid "{count} cached"
 msgstr "из кэша: {count}"
+
+#: crates/glint-views/src/components/status_bar/summary.rs
+msgid "shown in {time}"
+msgstr "показано за {time}"
 
 #: crates/glint-views/src/components/status_bar/summary.rs
 msgid "{format} · read in {time} ·"
@@ -17386,10 +17420,6 @@ msgstr "По мотивам: {name}"
 #: crates/glint-views/src/components/style/saving.rs
 msgid "After {name} by {author}"
 msgstr "По мотивам: {name} (автор: {author})"
-
-#: crates/glint-views/src/components/style/saving.rs
-msgid "Saved {name}"
-msgstr "Сохранено: {name}"
 
 #: crates/glint-views/src/components/style/saving.rs
 msgid "Save over it"
@@ -18962,6 +18992,7 @@ msgid "Clean up another folder"
 msgstr "Очистить другую папку"
 
 #: crates/glint-views/src/dialogs/cleanup/dialog/chrome.rs
+#: crates/glint-views/src/dialogs/device.rs
 #: crates/glint-views/src/dialogs/history/chrome.rs
 #: crates/glint-views/src/dialogs/timeline/chrome.rs
 #: crates/glint-views/src/dialogs/versions.rs
@@ -19089,6 +19120,7 @@ msgid "{n} chosen"
 msgstr "выбрано: {n}"
 
 #: crates/glint-views/src/dialogs/cleanup/dialog/notices.rs
+#: crates/glint-views/src/dialogs/device.rs
 msgid "Stopping…"
 msgstr "Остановка…"
 
@@ -19209,6 +19241,7 @@ msgid "Clean up “{folder}”"
 msgstr "Очистка «{folder}»"
 
 #: crates/glint-views/src/dialogs/cleanup/dialog.rs
+#: crates/glint-views/src/dialogs/device.rs
 msgid "Deselect"
 msgstr "Снять выбор"
 
@@ -19838,6 +19871,22 @@ msgstr "{n} неизменённая строка"
 msgctxt "few"
 msgid "{n} unchanged lines"
 msgstr "{n} неизменённые строки"
+
+#: crates/glint-views/src/dialogs/device.rs
+msgid "Choose where to import the files"
+msgstr "Выберите папку для импорта"
+
+#: crates/glint-views/src/dialogs/device.rs
+msgid "Device unavailable. Check the connection and try again."
+msgstr "Устройство недоступно. Проверьте подключение и повторите попытку."
+
+#: crates/glint-views/src/dialogs/device.rs
+msgid "Choose a photo to preview it."
+msgstr "Выберите фотографию для предпросмотра."
+
+#: crates/glint-views/src/dialogs/device.rs
+msgid "Preview unavailable. You can still import the file."
+msgstr "Предпросмотр недоступен. Файл можно импортировать."
 
 #: crates/glint-views/src/dialogs/history/chrome.rs
 #: crates/glint-views/src/dialogs/history.rs

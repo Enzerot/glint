@@ -117,7 +117,6 @@ pub struct TextProbe {
     at: Place,
     waiting: Entity<Waiting>,
     state: Probed,
-    blank: Option<Start>,
     /// The words looked for, for the previewer that comes next.
     words: SharedString,
     /// The line of the text that is wrong, for one that comes next too.
@@ -159,7 +158,6 @@ impl TextProbe {
             at: place.unwrap_or(Place::QuickLook),
             waiting: cx.new(|cx| Waiting::new(entry, None, cx)),
             state: Probed::Reading,
-            blank: None,
             words: SharedString::default(),
             wrong: None,
             inner: Keep::default(),
@@ -237,7 +235,6 @@ impl TextProbe {
 
     fn found(&mut self, found: Result<Found, Unread>, window: &mut Window, cx: &mut Context<Self>) {
         let entry = &self.entry.clone();
-        self.blank = None;
         self.state = match found {
             Err(error) if is_archived(entry) && error.wants_password() => Probed::Locked(
                 error.to_string().into(),
@@ -252,12 +249,19 @@ impl TextProbe {
                     None => bytes,
                 })
             }
-            Ok(Found::Empty(blank)) => {
-                if self.at == Place::Pane && kind_of(entry).preview == Some(PreviewKind::Text) {
-                    self.blank = blank;
-                }
-                Probed::Empty
+            Ok(Found::Empty(Some(start)))
+                if self.place.is_some()
+                    && kind_of(entry).preview == Some(PreviewKind::Text)
+                    && TextPreview::can_edit_file(entry, &start, cx) =>
+            {
+                let view = cx.new(|cx| {
+                    TextPreview::new(entry, start, window, cx)
+                        .at(self.at)
+                        .showing_lines(self.at, window, cx)
+                });
+                self.shows(view, window, cx)
             }
+            Ok(Found::Empty(_)) => Probed::Empty,
             Ok(Found::Nothing) => Probed::Nothing,
             Ok(Found::Text(start)) => {
                 let view = cx.new(|cx| {
@@ -359,26 +363,7 @@ impl Render for TextProbe {
                 cant_show(&self.entry, told, cx).into_any_element()
             }
             Probed::Locked(line, form) => password_card(line.clone(), form.clone(), cx).into_any_element(),
-            Probed::Empty => {
-                let edit = self
-                    .blank
-                    .as_ref()
-                    .filter(|start| TextPreview::can_edit_file(&self.entry, start, cx))
-                    .map(|_| {
-                        Button::new("text-edit")
-                            .small()
-                            .icon(IconName::FilePen)
-                            .label(t!("Edit the file"))
-                            .on_click(cx.listener(|this, _, window, cx| {
-                                if let Some(start) = this.blank.take() {
-                                    let view =
-                                        cx.new(|cx| TextPreview::new(&this.entry, start, window, cx).at(this.at));
-                                    view.update(cx, |view, cx| view.edit(window, cx));
-                                }
-                            }))
-                    });
-                empty(cx).children(edit).into_any_element()
-            }
+            Probed::Empty => empty(cx).into_any_element(),
             Probed::Nothing => no_preview(&self.entry, t!("There is no text or picture in it."), cx).into_any_element(),
             // A long document is still being laid out from its Markdown.
             Probed::Text(previewer) if !previewer.is_ready(cx) => self.waiting.clone().into_any_element(),

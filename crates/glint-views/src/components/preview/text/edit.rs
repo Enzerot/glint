@@ -1,5 +1,6 @@
-use super::{Start, TextPreview};
+use super::{Place, Start, TextPreview};
 use crate::components::menus::kinds::readable;
+use crate::components::preview::quick_look;
 use crate::dialogs::{self, Question};
 use crate::kit::Editor;
 use crate::kit::prelude::*;
@@ -9,12 +10,23 @@ use glint_core::fsx::EditError;
 use glint_core::host::async_runtime::spawn_blocking;
 use glint_model::entries::{FileEntry, attr};
 
-/// The pane keeps this editor even when its selection changes or the pane goes away.
-pub(in crate::components::preview) struct Editing(pub(in crate::components::preview) Entity<TextPreview>);
+/// Keep a draft attached to the file it came from, even when the selection changes.
+pub(in crate::components::preview) struct Editing {
+    view: Entity<TextPreview>,
+    place: Place,
+}
 
 impl Global for Editing {}
 
-/// Whether the preview pane has a text editor open.
+impl Editing {
+    pub(in crate::components::preview) fn at(place: Place, cx: &App) -> Option<&Entity<TextPreview>> {
+        cx.try_global::<Self>()
+            .filter(|edit| edit.place == place)
+            .map(|edit| &edit.view)
+    }
+}
+
+/// Whether a preview has an unsaved draft.
 #[must_use]
 pub fn editing(cx: &App) -> bool {
     cx.has_global::<Editing>()
@@ -22,7 +34,7 @@ pub fn editing(cx: &App) -> bool {
 
 /// Gives the user a chance to keep a draft before leaving Glint.
 pub fn before_quitting(window: &mut Window, cx: &mut App, then: impl Fn(&mut Window, &mut App) + 'static) {
-    if let Some(view) = cx.try_global::<Editing>().map(|edit| edit.0.clone()) {
+    if let Some(view) = cx.try_global::<Editing>().map(|edit| edit.view.clone()) {
         view.update(cx, |this, cx| this.cancel(window, cx, then));
     } else {
         then(window, cx);
@@ -40,34 +52,25 @@ fn writable(entry: &FileEntry) -> bool {
 impl TextPreview {
     pub(super) fn is_editing(cx: &Context<Self>) -> bool {
         cx.try_global::<Editing>()
-            .is_some_and(|edit| edit.0.entity_id() == cx.entity_id())
+            .is_some_and(|edit| edit.view.entity_id() == cx.entity_id())
     }
 
     pub(in crate::components::preview) fn can_edit_file(entry: &FileEntry, start: &Start, cx: &App) -> bool {
         start.editable.is_some() && !file_dialog::is_one(cx) && !editing(cx) && writable(entry)
     }
 
-    fn can_edit(&self, cx: &App) -> bool {
-        self.reading.is_none() && !self.room.is_quick_looks() && Self::can_edit_file(&self.entry, &self.start, cx)
+    pub(super) fn can_edit(&self, cx: &App) -> bool {
+        self.edits.is_some()
+            && self.reading.is_none()
+            && (!self.room.is_quick_looks() || quick_look::current(cx).is_some())
+            && Self::can_edit_file(&self.entry, &self.start, cx)
     }
 
-    pub(super) fn edit_button(&self, cx: &mut Context<Self>) -> Option<Button> {
-        self.can_edit(cx).then(|| {
-            let label = t!("Edit the file");
-            Button::new("text-edit")
-                .ghost()
-                .compact()
-                .icon(IconName::FilePen)
-                .accessibility_label(label.clone())
-                .tooltip(label)
-                .on_click(cx.listener(|this, _, window, cx| this.edit(window, cx)))
-        })
-    }
-
-    pub(in crate::components::preview) fn edit(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        if !self.can_edit(cx) {
+    pub(super) fn edited(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if editing(cx) || self.editor.read(cx).value() == self.start.lines {
             return;
         }
+        self.reading = None;
         self.spot.hold(None);
         self.menu = None;
         self.line_box = None;
@@ -82,8 +85,15 @@ impl TextPreview {
             editor.set_searchable(true, cx);
             editor.focus(window, cx);
         });
-        let view = cx.entity();
-        cx.set_global(Editing(view));
+        let place = if self.room.is_quick_looks() {
+            Place::QuickLook
+        } else {
+            Place::Pane
+        };
+        cx.set_global(Editing {
+            view: cx.entity(),
+            place,
+        });
         cx.notify();
     }
 
@@ -111,7 +121,7 @@ impl TextPreview {
             move |window, cx| {
                 if cx
                     .try_global::<Editing>()
-                    .is_some_and(|edit| edit.0.entity_id() == id && edit.0.read(cx).saving.is_none())
+                    .is_some_and(|edit| edit.view.entity_id() == id && edit.view.read(cx).saving.is_none())
                 {
                     cx.remove_global::<Editing>();
                     then(window, cx);
@@ -187,6 +197,16 @@ impl TextPreview {
             .truncate()
             .tooltip(move |window, cx| tooltip(path.clone(), window, cx))
             .child(isolate(self.entry.name.clone()));
+        let title = row_start()
+            .items_center()
+            .justify_between()
+            .child(title)
+            .when(self.room.is_quick_looks(), |row| {
+                row.child(
+                    super::super::frame::header_action("quick-look", "close", IconName::X, t!("Close"), t!("Close"))
+                        .on_click(|_, window, cx| quick_look::close(window, cx)),
+                )
+            });
         let cancel = Button::new("text-cancel")
             .small()
             .ghost()

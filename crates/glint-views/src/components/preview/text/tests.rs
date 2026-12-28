@@ -136,13 +136,16 @@ fn scrolled(visual: &mut VisualTestContext, view: &Entity<TextPreview>) -> Point
 }
 
 #[gpui_kit::test]
-fn only_complete_writable_text_offers_edit(cx: &mut TestAppContext) {
+fn only_complete_writable_text_accepts_input(cx: &mut TestAppContext) {
     use glint_model::entries::attr;
 
     let _guard = testing::lock();
     let path = r"C:\docs\a.txt";
-    let (_, mut visual) = preview(cx, path, read_of("first\r\nsecond"));
-    assert!(element(&mut visual, "text-edit").is_some());
+    let editable = |(view, mut visual): (Entity<TextPreview>, VisualTestContext)| {
+        frames(&mut visual);
+        view.read_with(&visual, |view, cx| view.editor.read(cx).is_editable())
+    };
+    assert!(editable(preview(cx, path, read_of("first\r\nsecond"))));
     for attrs in [
         attr::READONLY,
         attr::IN_ARCHIVE,
@@ -151,8 +154,7 @@ fn only_complete_writable_text_offers_edit(cx: &mut TestAppContext) {
         attr::REPARSE_POINT,
         attr::LINK,
     ] {
-        let (_, mut visual) = preview_of(cx, marked(path, attrs), read_of("text"));
-        assert!(element(&mut visual, "text-edit").is_none());
+        assert!(!editable(preview_of(cx, marked(path, attrs), read_of("text"))));
     }
     for read in [
         first("truncated", 4),
@@ -162,13 +164,12 @@ fn only_complete_writable_text_offers_edit(cx: &mut TestAppContext) {
         read_of("one\rtwo\n"),
         old_arabic_read(),
     ] {
-        let (_, mut visual) = preview(cx, path, read);
-        assert!(element(&mut visual, "text-edit").is_none());
+        assert!(!editable(preview(cx, path, read)));
     }
 }
 
 #[gpui_kit::test]
-fn the_text_shows_in_a_read_only_editor_named_for_the_file(cx: &mut TestAppContext) {
+fn the_text_shows_in_an_editor_named_for_the_file(cx: &mut TestAppContext) {
     let _guard = testing::lock();
     testing::set_rtl(false);
     let code = "fn main() {\n    println!(\"hi\");\n}\n";

@@ -13,15 +13,16 @@
 //! [`Explorer::quick_look`] says whether it is asked for: opening here sets it, the view clears it when it goes, and the
 //! model clears it when another tab comes forward. The workspace calls [`sync`] whenever it changes.
 
-use super::frame::{EntryView, Position};
+use super::frame::{EntryView, Place, Position};
 use super::look::{Look, LookEvent, Step};
 use super::picture::ahead;
+use super::text::{self, Editing};
 use crate::explorer::tags::{self, TagsChanged};
 use crate::explorer::{self, Deleting, DriveKind, Explorer, ExplorerEvent, OpNotice, Selection, Tab, UndoId};
 use crate::keep::Keep;
 use crate::kit::DialogView;
 use crate::kit::prelude::*;
-use crate::state;
+use crate::{state, t, theme};
 use glint_model::aware::ClipboardMode;
 use glint_model::entries::FileEntry;
 use std::path::{Path, PathBuf};
@@ -57,7 +58,7 @@ pub struct QuickLook {
     picked: Option<Selection>,
     /// The last step there was to undo as it opened. Only what was done since is taken back here.
     before: Option<UndoId>,
-    _subscriptions: [Subscription; 4],
+    _subscriptions: [Subscription; 5],
 }
 
 /// The item the keyboard is on in the active tab, else the first selected: Quick Look's item (`looked`).
@@ -140,7 +141,25 @@ impl QuickLook {
             look
         });
         let hub = tags::hub(cx);
+        let mut drafting = false;
         let subscriptions = [
+            cx.observe_global_in::<Editing>(window, move |this, window, cx| {
+                let active = Editing::at(Place::QuickLook, cx).is_some();
+                if active == drafting {
+                    return;
+                }
+                drafting = active;
+                this.settling = None;
+                if !active && this.explorer.read(cx).quick_look() {
+                    if let Some(entry) = looked(this.explorer.read(cx)) {
+                        this.look.update(cx, |look, cx| look.reload(&entry, window, cx));
+                        this.place(window, cx);
+                    } else {
+                        close(window, cx);
+                    }
+                }
+                cx.notify();
+            }),
             // Quick Look follows the cursor, so arrowing through the list flips through previews.
             cx.observe_in(&explorer, window, |this, explorer, window, cx| {
                 this.follow(&explorer, window, cx);
@@ -218,6 +237,9 @@ impl QuickLook {
 
     /// The explorer changed: show the item the keyboard is on now, or close when there is none.
     fn follow(&mut self, explorer: &Entity<Explorer>, window: &mut Window, cx: &mut Context<Self>) {
+        if Editing::at(Place::QuickLook, cx).is_some() {
+            return;
+        }
         // Another tab came forward: its selection isn't Quick Look's.
         if !explorer.read(cx).quick_look() {
             close(window, cx);
@@ -405,8 +427,24 @@ impl QuickLook {
 }
 
 impl Render for QuickLook {
-    fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
-        self.look.clone()
+    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        if let Some(view) = Editing::at(Place::QuickLook, cx) {
+            return div()
+                .id("quick-look")
+                .role(Role::Dialog)
+                .aria_label(t!(
+                    "Quick Look: {name}",
+                    name = self.look.read(cx).view(cx).read(cx).entry().name.clone()
+                ))
+                .test_support()
+                .size_full()
+                .overflow_hidden()
+                .rounded(theme::size::RADIUS_XL)
+                .bg(theme::tokens(cx).popover)
+                .child(view.clone())
+                .into_any_element();
+        }
+        self.look.clone().into_any_element()
     }
 }
 
@@ -416,8 +454,7 @@ pub fn is_open(window: &mut Window, cx: &mut App) -> bool {
 }
 
 /// The open Quick Look, if one is.
-#[cfg(test)]
-pub fn current(cx: &App) -> Option<Entity<QuickLook>> {
+pub(super) fn current(cx: &App) -> Option<Entity<QuickLook>> {
     DialogView::get(cx)
 }
 
@@ -448,6 +485,10 @@ pub fn open(window: &mut Window, cx: &mut App) {
 
 /// Closes Quick Look.
 pub fn close(window: &mut Window, cx: &mut App) {
+    if Editing::at(Place::QuickLook, cx).is_some() {
+        text::before_quitting(window, cx, close);
+        return;
+    }
     if is_open(window, cx) {
         window.close_dialog(cx);
     }
@@ -472,7 +513,7 @@ pub fn sync(window: &mut Window, cx: &mut App) {
     let open_now = is_open(window, cx);
     if wanted && !open_now {
         open(window, cx);
-    } else if !wanted && open_now {
+    } else if !wanted && open_now && Editing::at(Place::QuickLook, cx).is_none() {
         close(window, cx);
     }
 }

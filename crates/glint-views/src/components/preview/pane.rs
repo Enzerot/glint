@@ -108,6 +108,9 @@ impl PreviewPane {
         let facts = row_facts::shared(cx);
         subscriptions.push(cx.observe(&facts, |_, _, cx| cx.notify()));
         subscriptions.push(cx.observe_global_in::<Editing>(window, |this, window, cx| {
+            if this.explorer.read(cx).quick_look() {
+                return;
+            }
             this.suspend(cx);
             this.preview = None;
             this.refresh(window, cx);
@@ -363,8 +366,8 @@ impl Render for PreviewPane {
         release_retired(window);
         release_images(window, self.thumbs.update(cx, |thumbs, _| thumbs.take_evicted()));
         let t = theme::tokens(cx).clone();
-        let body = if let Some(editing) = cx.try_global::<Editing>() {
-            editing.0.clone().into_any_element()
+        let body = if let Some(editing) = Editing::at(Place::Pane, cx) {
+            editing.clone().into_any_element()
         } else {
             match (&self.shown, &self.preview) {
                 (Shown::Many(many), _) => self.several(many, &t, window, cx),

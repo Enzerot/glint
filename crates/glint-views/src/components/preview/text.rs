@@ -1,4 +1,4 @@
-//! Text and code, highlighted with the kit's Editor and read-only until Edit is pressed.
+//! Text and code, highlighted with the kit's Editor. The first change to a writable file starts a draft.
 //!
 //! The view is given the start of the file, read already ([`Start`]), and shows its first lines. The line under them
 //! (`status.rs`) says how many they are, shows more, and has what the text is taken for: the language it is highlighted
@@ -35,6 +35,7 @@ use glint_model::entries::FileEntry;
 use glint_model::paths::into_text;
 use go_to::LineBox;
 use gpui_kit::Task;
+use gpui_kit::component::input::{IndentInline, OutdentInline};
 use languages::Language;
 use reading::Reading;
 use status::Menu;
@@ -62,6 +63,7 @@ pub struct TextPreview {
     /// The language it is highlighted as. None: plain text.
     language: Option<&'static Language>,
     editor: Entity<EditorState>,
+    edits: Option<Subscription>,
     /// Where the text is, and so where its tools go.
     room: Room,
     wrap: bool,
@@ -118,6 +120,7 @@ impl TextPreview {
             encoding: None,
             language,
             editor,
+            edits: None,
             room: Room::new(cx),
             wrap,
             search: None,
@@ -147,6 +150,13 @@ impl TextPreview {
     /// text in the place of a tree or a table: the frame turns to the text itself for a line, which is that one's to show.
     #[must_use]
     pub(super) fn showing_lines(mut self, place: Place, window: &mut Window, cx: &mut Context<Self>) -> Self {
+        self.edits = Some(
+            cx.subscribe_in(&self.editor, window, |this, _, event: &InputEvent, window, cx| {
+                if matches!(event, InputEvent::Change) {
+                    this.edited(window, cx);
+                }
+            }),
+        );
         self.spot
             .hold(cx.observe_global_in::<super::Spot>(window, move |this, window, cx| {
                 this.show_spot(place, window, cx);
@@ -275,10 +285,7 @@ impl TextPreview {
         let copy_button = CopyButton::new("text-copy", copy, t!("Couldn't copy the text"), move |cx| {
             this.read(cx).start.text.to_string()
         });
-        corner_tools("text-toolbar", cx)
-            .children(self.edit_button(cx))
-            .child(wrap_button)
-            .child(copy_button)
+        corner_tools("text-toolbar", cx).child(wrap_button).child(copy_button)
     }
 }
 
@@ -378,9 +385,17 @@ impl Render for TextPreview {
                     .relative()
                     .flex_1()
                     .min_h_0()
+                    .capture_action(|_: &IndentInline, window, cx| {
+                        window.focus_next(cx);
+                        cx.stop_propagation();
+                    })
+                    .capture_action(|_: &OutdentInline, window, cx| {
+                        window.focus_prev(cx);
+                        cx.stop_propagation();
+                    })
                     .child(
                         Editor::new(&self.editor)
-                            .readonly(true)
+                            .readonly(!self.can_edit(cx))
                             .appearance(false)
                             .bordered(false)
                             .aria_label(self.entry.name.clone())

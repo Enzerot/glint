@@ -44,32 +44,6 @@ pub enum ThisPcEvent {
 
 impl EventEmitter<ThisPcEvent> for ThisPc {}
 
-pub(super) fn open_device(device: PortableDevice, cx: &mut App) {
-    let name = device.name().to_owned();
-    crate::explorer::explorer(cx).update(cx, |_, cx| {
-        cx.spawn(async move |this, cx| {
-            let opened = cx
-                .background_spawn(async move {
-                    glint_core::shell::in_sta(move || device.open())
-                        .map_err(|e| e.to_string())
-                        .and_then(|answer| answer.map_err(|e| e.message()))
-                })
-                .await;
-            if let Err(message) = opened {
-                this.update(cx, |this, cx| {
-                    cx.emit(ExplorerEvent::Notice(crate::explorer::Notice::CannotOpen {
-                        path: name,
-                        message,
-                    }));
-                    this.refresh_drives(cx).detach();
-                })
-                .ok();
-            }
-        })
-        .detach();
-    });
-}
-
 /// A known folder's tile: Home, Desktop, Documents…
 struct KnownTile {
     id: KnownId,
@@ -575,7 +549,7 @@ impl ThisPc {
                 if let Some(path) = self.path_at(current) {
                     self.open(&path, cx);
                 } else if let Some((device, _)) = self.devices.get(current - self.known.len() - self.drives.len()) {
-                    open_device(device.clone(), cx);
+                    crate::dialogs::device::open(device.clone(), window, cx);
                 }
                 cx.stop_propagation();
                 return;

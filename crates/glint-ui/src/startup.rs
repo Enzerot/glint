@@ -522,7 +522,8 @@ fn close_to_tray(window: &mut Window, cx: &mut App) {
 
 /// A copy, move or other file operation is running, here or in the copy queue.
 fn copying(cx: &App) -> bool {
-    explorer::try_explorer(cx).is_some_and(|e| e.read(cx).busy_count() > 0)
+    crate::dialogs::device::importing(cx)
+        || explorer::try_explorer(cx).is_some_and(|e| e.read(cx).busy_count() > 0)
         || cx
             .try_global::<MainWorkspace>()
             .is_some_and(|main| main.0.read(cx).copy_queue_running(cx))
@@ -568,7 +569,7 @@ fn ask_before_quitting(window: &mut Window, cx: &mut App, then: AfterYes) {
 }
 
 fn quit_from_tray(cx: &mut App) {
-    if text::editing(cx)
+    if busy(cx)
         && let Some(main) = main_window(cx)
     {
         core_bridge::post_to_ui(reveal_main);

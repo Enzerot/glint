@@ -11,10 +11,10 @@ fn a_new_empty_text_file_can_be_edited_but_an_empty_picture_cannot(cx: &mut Test
     for name in ["empty.jpg", "new.txt"] {
         env.fake.texts.borrow_mut().insert(env.path(name), Ok(read_of("")));
         env.select(name);
-        assert!(env.has("This file is empty."));
-        assert_eq!(env.has_id("text-edit"), name == "new.txt");
+        assert_eq!(env.has("This file is empty."), name == "empty.jpg");
+        assert_eq!(env.has_id("text-preview"), name == "new.txt");
     }
-    env.click("text-edit");
+    env.click("text-preview");
     env.type_in("hello");
     env.click("text-save");
     env.until("the edit is saved", |env| !env.has_id("text-editing"));
@@ -29,8 +29,8 @@ fn editing_stays_with_its_file_across_selection_changes_until_ctrl_s(cx: &mut Te
     env.select("one.txt");
     let view = env.entry_view().unwrap();
     let text = env.text_in(&view);
-    assert!(!text.read_with(&env.visual, |text, cx| text.editor().read(cx).is_editable()));
-    env.click("text-edit");
+    env.click("text-preview");
+    assert!(!env.has_id("text-editing"));
     assert!(text.read_with(&env.visual, |text, cx| text.editor().read(cx).is_editable()));
     env.press("ctrl-a");
     env.type_in("new text");
@@ -53,7 +53,7 @@ fn a_conflict_keeps_the_draft_and_discarding_it_takes_confirmation(cx: &mut Test
     env.select("one.txt");
     let view = env.entry_view().unwrap();
     let text = env.text_in(&view);
-    env.click("text-edit");
+    env.click("text-preview");
     env.press("ctrl-a");
     env.type_in("draft");
     std::fs::write(env.path("one.txt"), b"disk").unwrap();
@@ -75,6 +75,55 @@ fn a_conflict_keeps_the_draft_and_discarding_it_takes_confirmation(cx: &mut Test
         env.text_in(&view).read_with(&env.visual, TextPreview::shown_text),
         "disk"
     );
+}
+
+#[gpui_kit::test]
+fn quick_look_edits_on_typing_and_keeps_space_enter_and_delete_in_the_editor(cx: &mut TestAppContext) {
+    let _guard = testing::lock();
+    let mut env = setup(cx);
+    env.open_files("look-edit", &[("one.txt", b"text"), ("two.txt", b"other")]);
+    env.select("one.txt");
+    env.look();
+    env.click_in_look("text-preview");
+    assert!(!env.has_id("text-editing"));
+    env.press("ctrl-a");
+    env.type_in("hello");
+    assert!(env.has_id("text-editing"));
+    env.press("space");
+    env.type_in("world!");
+    env.press("left");
+    env.press("delete");
+    env.press("enter");
+    env.type_in("2");
+    assert_eq!(env.looked_at().as_deref(), Some("one.txt"));
+    env.press("ctrl-s");
+    env.until("the dialog saved the file", |env| !env.has_id("text-editing"));
+    assert_eq!(std::fs::read(env.path("one.txt")).unwrap(), b"hello world\n2");
+    assert_eq!(std::fs::read(env.path("two.txt")).unwrap(), b"other");
+    env.settle();
+    env.press("space");
+    assert!(!env.dialog_open());
+}
+
+#[gpui_kit::test]
+fn closing_quick_look_asks_before_discarding_a_draft(cx: &mut TestAppContext) {
+    let _guard = testing::lock();
+    let mut env = setup(cx);
+    env.open_files("look-cancel", &[("one.txt", b"text")]);
+    env.select("one.txt");
+    env.look();
+    env.click_in_look("text-preview");
+    env.type_in("draft");
+    env.click("quick-look-close");
+    assert!(env.has_id("confirm-cancel"));
+    env.click("confirm-cancel");
+    assert!(env.has_id("text-editing"));
+    env.click("quick-look-close");
+    env.click("confirm-ok");
+    env.settle();
+    assert!(!env.dialog_open());
+    assert!(!env.has_id("text-editing"));
+    assert_eq!(std::fs::read(env.path("one.txt")).unwrap(), b"text");
 }
 
 impl Env {
@@ -206,19 +255,15 @@ fn a_file_that_holds_something_else_since_is_shown_as_that(cx: &mut TestAppConte
     env.save("a.txt", "text");
     env.select("a.txt");
     let state = |env: &mut Env| {
-        let probe = env.body_as::<TextProbe>().expect("a text is read");
-        probe.read_with(&env.visual, |probe, _| match probe.state() {
-            Probed::Text(_) => "text",
-            Probed::Binary(_) => "bytes",
-            Probed::Empty => "nothing",
-            _ => "something else",
-        })
+        let view = env.entry_view().expect("the text is shown");
+        let text = env.text_in(&view);
+        text.read_with(&env.visual, TextPreview::shown_text)
     };
     assert_eq!(state(&mut env), "text");
     env.save("a.txt", "");
-    assert_eq!(state(&mut env), "nothing");
+    assert_eq!(state(&mut env), "");
     env.save("a.txt", "text again");
-    assert_eq!(state(&mut env), "text");
+    assert_eq!(state(&mut env), "text again");
 }
 
 #[gpui_kit::test]

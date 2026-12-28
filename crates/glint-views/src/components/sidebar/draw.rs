@@ -254,7 +254,7 @@ impl Sidebar {
                     name,
                 };
                 Self::draw_command(ix, command, &t, look, cx)
-                    .tooltip(tooltip_of(t!("Open in File Explorer"), ""))
+                    .tooltip(tooltip_of(t!("Open in Glint"), ""))
                     .into_any_element()
             }
             Row::Folder(f) => self.draw_folder(ix, f, &t, look, cx),
