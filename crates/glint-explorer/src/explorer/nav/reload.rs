@@ -313,7 +313,14 @@ impl Explorer {
             if let Some(devices) = reading.await {
                 this.update(cx, |this, cx| {
                     if this.devices.as_ref() != devices.as_slice() {
-                        this.devices = devices.into();
+                        glint_core::portable_device::retain_devices(&devices);
+                        let before = std::mem::replace(&mut this.devices, devices.into());
+                        for device in before.iter() {
+                            if !this.devices.iter().any(|now| now.id() == device.id()) {
+                                let root = Location::device_root(device.name(), device.id());
+                                this.leave(&root.text(), this.visible_tabs(), cx);
+                            }
+                        }
                         cx.emit(ExplorerEvent::DrivesChanged);
                         cx.notify();
                     }

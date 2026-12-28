@@ -11,8 +11,10 @@ use crate::t;
 use glint_core::doctext;
 use glint_model::entries::{FileEntry, attr, is_archive_file, is_archived, is_closed, is_locked, is_online_only};
 use glint_model::file_types::{
-    DELIMITED, DataFormat, JSON_LINES, PreviewKind, WORKBOOKS, data_format, is_known_type, is_markdown, kind_of,
+    DELIMITED, DataFormat, JSON_LINES, PreviewKind, WORKBOOKS, data_format, is_known_type, is_markdown,
+    is_picture_or_video, kind_of,
 };
+use glint_model::paths::is_device;
 use glint_model::plugins::OfPlugin;
 use gpui_kit::SharedString;
 
@@ -83,6 +85,8 @@ pub enum Body {
     Shell,
     /// In an archive, and of a type only Windows' own previewers show, which can't look in there.
     InArchive,
+    /// No preview is available for this type on the device.
+    Unavailable,
     /// The page a plugin's code shows of it (`preview::plugin`).
     Plugin(OfPlugin),
 }
@@ -90,7 +94,7 @@ pub enum Body {
 /// Whether the file's contents can be looked at (`readable`).
 #[must_use]
 pub fn readable(entry: &FileEntry) -> bool {
-    !entry.dir && !is_online_only(entry) && !is_closed(entry) && !is_locked(entry)
+    !entry.dir && !is_device(&entry.path) && !is_online_only(entry) && !is_closed(entry) && !is_locked(entry)
 }
 
 fn one_of(entry: &FileEntry, list: &[&str]) -> bool {
@@ -224,6 +228,15 @@ pub(super) fn is_empty(entry: &FileEntry) -> bool {
 /// What to draw for `entry` in `view` (use [`effective_view`] for the view).
 #[must_use]
 pub fn choose(entry: &FileEntry, view: View) -> Body {
+    if is_device(&entry.path) {
+        return if entry.dir {
+            Body::Folder
+        } else if is_picture_or_video(entry) {
+            Body::Picture
+        } else {
+            Body::Unavailable
+        };
+    }
     match body_of(entry, view) {
         // These would call an empty file damaged. The text says that it is empty, or shows what was written to it by
         // then. The tables and the tree say so themselves, and keep their filter for what is written to it next.

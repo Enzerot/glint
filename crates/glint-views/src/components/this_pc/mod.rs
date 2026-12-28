@@ -68,6 +68,20 @@ struct DriveTile {
 }
 
 impl DriveTile {
+    fn device(device: &PortableDevice, focus: FocusHandle) -> Self {
+        Self {
+            path: Location::device_root(device.name(), device.id()),
+            kind: DriveKind::Unknown,
+            title: device.name().to_owned().into(),
+            subtitle: t!("Read-only"),
+            fs: String::new(),
+            total: 0,
+            free: 0,
+            percent: 0,
+            focus,
+        }
+    }
+
     fn new(drive: &Drive, focus: FocusHandle) -> Self {
         let wsl = drive.kind == DriveKind::Wsl;
         let subtitle: SharedString = if wsl {
@@ -108,7 +122,6 @@ pub struct ThisPc {
     /// Their tiles, none where they aren't shown.
     known: Vec<KnownTile>,
     drives: Vec<DriveTile>,
-    devices: Vec<(PortableDevice, FocusHandle)>,
     totals: Option<model::Totals>,
     /// The width of the content, measured while painting: the arrow keys need the columns of each grid.
     width: Rc<Cell<Pixels>>,
@@ -160,7 +173,6 @@ impl ThisPc {
             shows_folders: true,
             known: Vec::new(),
             drives: Vec::new(),
-            devices: Vec::new(),
             totals: None,
             width: Rc::new(Cell::new(px(0.))),
             scroll: ScrollHandle::new(),
@@ -203,32 +215,20 @@ impl ThisPc {
                     .unwrap_or_else(|| cx.focus_handle().tab_stop(true)),
             })
             .collect();
-        let old_drives: Vec<FocusHandle> = self.drives.iter().map(|d| d.focus.clone()).collect();
-        let drive_tiles: Vec<DriveTile> = drives
+        let focus_for = |location: &Location| {
+            self.drives
+                .iter()
+                .find(|tile| tile.path.same(location))
+                .map_or_else(|| cx.focus_handle().tab_stop(true), |tile| tile.focus.clone())
+        };
+        let drive_tiles = drives
             .iter()
-            .enumerate()
-            .map(|(i, d)| {
-                let focus = old_drives
-                    .get(i)
-                    .cloned()
-                    .unwrap_or_else(|| cx.focus_handle().tab_stop(true));
-                DriveTile::new(d, focus)
-            })
-            .collect();
-
+            .map(|drive| DriveTile::new(drive, focus_for(&Location::parse(&drive.path))));
+        let camera_tiles = devices
+            .iter()
+            .map(|device| DriveTile::device(device, focus_for(&Location::device_root(device.name(), device.id()))));
         self.known = known_tiles;
-        self.drives = drive_tiles;
-        self.devices = devices
-            .iter()
-            .map(|device| {
-                let focus = self
-                    .devices
-                    .iter()
-                    .find(|(old, _)| old == device)
-                    .map_or_else(|| cx.focus_handle().tab_stop(true), |(_, handle)| handle.clone());
-                (device.clone(), focus)
-            })
-            .collect();
+        self.drives = drive_tiles.chain(camera_tiles).collect();
         self.totals = model::totals(&drives);
         cx.notify();
     }
@@ -251,7 +251,6 @@ impl ThisPc {
             .iter()
             .map(|k| &k.focus)
             .chain(self.drives.iter().map(|d| &d.focus))
-            .chain(self.devices.iter().map(|(_, focus)| focus))
     }
 
     /// The tile that has the keyboard, by its index (folders first).
@@ -512,7 +511,7 @@ impl ThisPc {
             return;
         }
         let Some(current) = self.focused_tile(window) else {
-            let last = (self.known.len() + self.drives.len() + self.devices.len()).saturating_sub(1);
+            let last = (self.known.len() + self.drives.len()).saturating_sub(1);
             match event.keystroke.key.as_str() {
                 _ if event.keystroke.modifiers.modified() => {}
                 "up" | "down" | "left" | "right" | "home" => self.go_to_tile(0, window, cx),
@@ -523,6 +522,7 @@ impl ThisPc {
         };
         if asks_for_menu(&event.keystroke) {
             if let Some(path) = self.path_at(current)
+                && !path.is_device()
                 && let Some(place) = self.spot_of(&path.to_path_buf())
             {
                 let position = menu_under(place);
@@ -548,8 +548,6 @@ impl ThisPc {
             "enter" | "space" => {
                 if let Some(path) = self.path_at(current) {
                     self.open(&path, cx);
-                } else if let Some((device, _)) = self.devices.get(current - self.known.len() - self.drives.len()) {
-                    crate::dialogs::device::open(device.clone(), window, cx);
                 }
                 cx.stop_propagation();
                 return;
@@ -561,7 +559,7 @@ impl ThisPc {
             current,
             step,
             self.known.len(),
-            self.drives.len() + self.devices.len(),
+            self.drives.len(),
             columns_known,
             columns_drives,
         );
@@ -636,10 +634,6 @@ impl Render for ThisPc {
 
         let drive_places = Rc::clone(&self.drive_bounds);
         let known = self.known.len();
-        let devices =
-            self.devices.iter().enumerate().map(|(i, (device, focus))| {
-                Self::render_device(i, device, focus, drive_card(self.drives.len() + i), &t)
-            });
         let drives = self
             .drives
             .iter()
@@ -655,8 +649,7 @@ impl Render for ThisPc {
             .items_stretch()
             .flex_wrap()
             .gap(space(3.))
-            .children(drives)
-            .children(devices);
+            .children(drives);
 
         let drives = div().child(devices_header(self.totals, &t)).child(drive_grid);
 

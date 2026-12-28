@@ -12,7 +12,7 @@ use crate::notices::{corner, report};
 use crate::{aware, clipboard, t};
 use glint_model::entries::FileEntry;
 use glint_model::location::Location;
-use glint_model::paths::{into_text, is_network_path};
+use glint_model::paths::{into_text, is_device, is_network_path};
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
@@ -167,6 +167,7 @@ impl MenuHost {
                     explorer.update(cx, |e, cx| e.open_in_tabs(paths, cx));
                 }
             }
+            Task::ImportDevice { paths } => crate::dialogs::device::import(paths.to_vec(), window, cx),
             Task::OpenInOtherPane { path, from } => {
                 if let Some(explorer) = explorer {
                     explorer.update(cx, |e, cx| e.open_in_other_pane(path, Some(from), cx).detach());
@@ -209,6 +210,8 @@ impl MenuHost {
                 }
             }
             Task::WindowsMenu { paths } => self.show_windows_menu(paths.to_vec(), at, window, cx),
+            Task::OpenTerminal(folder) if folder.is_device() => {}
+            Task::RunAsAdmin(path) | Task::OpenIn { path, .. } if is_device(&path) => {}
             Task::OpenTerminal(folder) => {
                 let work = glint_core::shell::open_terminal(folder.to_path_buf());
                 report(t!("Couldn't open a terminal"), work, window, cx);
@@ -290,6 +293,9 @@ impl MenuHost {
 /// "Properties" on `paths`: Windows' own dialog, one for all of them, which runs beside the window. A failure is shown in
 /// `window`.
 pub fn show_properties(paths: Vec<PathBuf>, window: &mut Window, cx: &mut App) {
+    if paths.iter().any(|path| is_device(path)) {
+        return;
+    }
     // Of several, one on the network is what can take long.
     let slowest = paths.iter().find(|path| is_network_path(&into_text(path.as_path())));
     let Some(followed) = slowest.or_else(|| paths.first()).cloned() else {

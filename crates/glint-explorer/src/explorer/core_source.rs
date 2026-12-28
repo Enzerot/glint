@@ -13,7 +13,7 @@ use super::ops_types::{
     ClipboardFiles, ClipboardMode, CopyingInto, FileOp, ItemResult, JobKind, MoveItem, NewItem, NewKind, Performed,
 };
 use super::source::{CompressRequest, DriveList, Effect, Fut, Resolved, Source};
-use super::types::{KnownFolder, KnownId, ListError, Listed};
+use super::types::{KnownFolder, KnownId, ListError, ListKind, Listed};
 use crate::core_bridge;
 use crate::platform::launch;
 use crate::unheard::{Unheard, unheard};
@@ -26,17 +26,17 @@ use glint_core::host::{AppHandle, Manager as _, Window};
 use glint_core::index::Elsewhere;
 use glint_core::plugins::{Carried, Step};
 use glint_core::shell::Mover;
-use glint_core::{links, plugins};
+use glint_core::{links, plugins, portable_device};
 use glint_model::better_names::Told;
 use glint_model::covers::{self, Covers};
 use glint_model::location::{Location, Place};
-use glint_model::paths::{THIS_PC, into_text};
+use glint_model::paths::{THIS_PC, into_text, is_device};
 use glint_win::text::exact_path;
 use std::ffi::OsString;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::AtomicBool;
 use std::sync::{Arc, Mutex, PoisonError};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 /// [`Source`] backed by glint-core.
 pub struct CoreSource {
@@ -127,6 +127,34 @@ fn shape(listing: glint_core::fsx::Listing) -> Listed {
 
 impl Source for CoreSource {
     fn list(&self, location: &Location) -> Fut<Result<Listed, ListError>> {
+        if let Location::Device(path) = location {
+            let path = path.clone();
+            let reading = async_runtime::spawn_blocking(move || {
+                let start = Instant::now();
+                let entries = portable_device::list(&path).map_err(|error| {
+                    let kind = match error.kind() {
+                        std::io::ErrorKind::NotFound | std::io::ErrorKind::NotConnected => ListKind::Gone,
+                        _ => ListKind::Other,
+                    };
+                    ListError {
+                        kind,
+                        ..ListError::other(&into_text(&path), error.to_string())
+                    }
+                })?;
+                Ok(Listed {
+                    path: Location::Device(path),
+                    entries: entries.into(),
+                    elapsed: glint_core::fsx::ms_since(start),
+                    archive: None,
+                    from_index: false,
+                })
+            });
+            return Box::pin(async move {
+                reading
+                    .await
+                    .unwrap_or_else(|e| Err(ListError::other("", e.to_string())))
+            });
+        }
         // glint-core lists a folder, a folder in an archive or a place by its path as text.
         let path = location.text().into_owned();
         let job = async move {
@@ -143,6 +171,9 @@ impl Source for CoreSource {
     }
 
     fn stamp(&self, location: &Location) -> Fut<Option<f64>> {
+        if location.is_device() {
+            return Box::pin(async { None });
+        }
         // glint-core reads a folder's date by its path as text.
         let path = location.text().into_owned();
         // A share that is slow to answer holds the thread it is asked on: not one of the runtime's few workers.
@@ -172,6 +203,22 @@ impl Source for CoreSource {
     }
 
     fn resolve(&self, text: &str) -> Fut<Result<Resolved, ResolveError>> {
+        let address = Path::new(text.trim().trim_matches('"'));
+        if is_device(address) {
+            let path = address.to_path_buf();
+            let reading = async_runtime::spawn_blocking(move || {
+                portable_device::is_dir(&path)
+                    .map(|folder| {
+                        if folder {
+                            Resolved::Folder(Location::Device(path))
+                        } else {
+                            Resolved::File(path)
+                        }
+                    })
+                    .map_err(glint_core::fsx::Error::Io)
+            });
+            return Box::pin(async move { Ok(reading.await??) });
+        }
         let text = text.to_string();
         let running = async_runtime::spawn(async move {
             let typed = text.clone();
@@ -677,6 +724,9 @@ impl Source for CoreSource {
     }
 
     fn covers(&self, folder: &Path) -> Fut<Covers> {
+        if is_device(folder) {
+            return Box::pin(async { Covers::default() });
+        }
         let path = folder.to_path_buf();
         let look = move || {
             // A folder that can't be read shows nothing of what is in it.

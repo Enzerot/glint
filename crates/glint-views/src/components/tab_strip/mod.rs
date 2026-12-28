@@ -127,6 +127,7 @@ pub(crate) enum Glyph {
     RecycleBin,
     Recent,
     Gallery,
+    Device,
     Folder,
     /// An archive that is open like a folder. The folders in it are folders.
     Archive,
@@ -147,6 +148,7 @@ impl Glyph {
         use crate::art::{Emblem, emblem, is_system_drive};
         use theme::Place;
         let (mark, tone, lit) = match self {
+            Glyph::Device => return crate::components::places::device_glyph(across, cx),
             Glyph::Folder => return crate::art::folder(across, theme::folder_tone(cx), None, cx),
             Glyph::Archive => return crate::art::kind(kind_of_name("a.zip"), across, cx),
             Glyph::Plugin(sign) => return crate::art::place(sign, across, theme::tokens(cx).primary, active, cx),
@@ -289,6 +291,8 @@ pub(crate) fn glyph_at(explorer: &Explorer, location: &Location) -> Glyph {
         Location::Place(Place::Recent) => Glyph::Recent,
         Location::Place(Place::Gallery) => Glyph::Gallery,
         Location::Place(Place::Plugin(place)) => Glyph::Plugin(icon_at(explorer, *place)),
+        Location::Device(_) if location.is_root() => Glyph::Device,
+        Location::Device(_) => Glyph::Folder,
         Location::Archive { inside, .. } => {
             if inside.is_empty() {
                 Glyph::Archive
@@ -400,6 +404,7 @@ fn tab_data(explorer: &Explorer, id: TabId, cx: &App) -> TabData {
             let about = about(explorer, *place).unwrap_or_default();
             i18n::join(&[name.as_str(), about.as_ref()], i18n::Separator::Dot)
         }
+        Location::Device(_) => crate::components::places::device_trail(location),
         // The tooltip shows a folder's path as text.
         _ => location.text().into_owned(),
     };
@@ -421,6 +426,7 @@ fn tab_data(explorer: &Explorer, id: TabId, cx: &App) -> TabData {
             .filter(|t| {
                 t.find.is_none()
                     && !t.location.is_page()
+                    && !t.location.is_device()
                     && t.listing.as_ref().is_none_or(|l| l.archive.is_none())
                     && !t.is_closed()
                     && !t.location.in_archive_path()
@@ -432,6 +438,7 @@ fn tab_data(explorer: &Explorer, id: TabId, cx: &App) -> TabData {
             .filter(|t| {
                 t.find.is_none()
                     && !t.location.is_page()
+                    && !t.location.is_device()
                     && !t.is_recycle_bin()
                     && !t.location.is_recent()
                     && !t.location.is_gallery()

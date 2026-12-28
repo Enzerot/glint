@@ -15,7 +15,7 @@ use super::types::{ExplorerEvent, TabId};
 use super::undo_types::{UndoAction, UndoWhat};
 use glint_model::better_names::{Idea, Told, ideas, today};
 use glint_model::entries::{FileEntry, is_archived, is_closed, is_online_only, is_recycled};
-use glint_model::paths::into_text;
+use glint_model::paths::{into_text, is_device};
 use glint_model::text::trim;
 use gpui_kit::{AsyncApp, Context, Task, WeakEntity};
 use std::collections::HashSet;
@@ -85,6 +85,9 @@ enum AfterRename {
 impl Explorer {
     /// Puts `path` in the rename box, and makes it the whole selection, the focus and the anchor.
     fn start_renaming(&mut self, tab: TabId, path: &Path, cx: &mut Context<Self>) {
+        if is_device(path) {
+            return;
+        }
         self.update_tab(tab, |t| {
             t.renaming = Some(path.to_path_buf());
             t.rename_busy = false;
@@ -126,6 +129,9 @@ impl Explorer {
         let Some(tab) = self.tabs.get(&id) else {
             return;
         };
+        if tab.location.is_device() {
+            return;
+        }
         if tab.archive().is_some() {
             Self::read_only_notice(cx);
             return;
@@ -425,6 +431,9 @@ impl Explorer {
 
     /// The item at `path` in the tab's listing, or in its search's results when it shows them.
     fn renamed_entry(&self, tab: TabId, path: &Path) -> Option<FileEntry> {
+        if is_device(path) {
+            return None;
+        }
         let entries = self.tabs.get(&tab)?.listed();
         entries.iter().find(|e| e.path.as_os_str() == path.as_os_str()).cloned()
     }

@@ -11,6 +11,7 @@ use crate::kit::prelude::*;
 use crate::{art, state, theme};
 use glint_model::entries::FileEntry;
 use glint_model::location::Location;
+use glint_model::paths::is_device;
 use std::cell::RefCell;
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
@@ -38,7 +39,7 @@ pub(crate) fn labeled_in(color: Hsla) -> ElementId {
 pub(crate) fn open_folder(place: &Location, across: Pixels, cx: &mut App) -> Div {
     let label = match place {
         Location::Disk(path) => label_of(path, cx),
-        Location::Archive { .. } | Location::Place(_) => None,
+        Location::Device(_) | Location::Archive { .. } | Location::Place(_) => None,
     };
     labeled_folder(label, &[], across, cx)
 }
@@ -60,6 +61,9 @@ pub(crate) fn label_read(path: &Path, cx: &App) -> Option<Hsla> {
 
 /// `path` as text, if the folder there can be drawn in the color of a label.
 fn with_label<'a>(path: &'a Path, cx: &App) -> Option<&'a str> {
+    if is_device(path) {
+        return None;
+    }
     let known = explorer::try_explorer(cx).and_then(|explorer| explorer.read(cx).known_id_of(path));
     path.to_str().filter(|_| known.is_none())
 }

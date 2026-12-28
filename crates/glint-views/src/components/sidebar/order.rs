@@ -144,7 +144,7 @@ impl Sidebar {
     pub(super) fn dragged_by<E: StatefulInteractiveElement>(el: E, row: &Row) -> E {
         let what = Movable::of(row);
         let folder = match row {
-            Row::Place(_) | Row::Folder(_) => row.target().cloned(),
+            Row::Place(_) | Row::Folder(_) => row.target().filter(|path| !path.is_device()).cloned(),
             _ => None,
         };
         if what.is_none() && folder.is_none() {
@@ -167,7 +167,7 @@ impl Sidebar {
         let section = self.rows.get(ix).is_some_and(Row::is_title);
         let goes_along = |row: &&Row| match row.plain() {
             Row::Folder(_) | Row::Note { .. } => true,
-            Row::Place(_) | Row::Device(_) | Row::Group(_) | Row::Search(_) | Row::Label(_) | Row::Tag(_) => section,
+            Row::Place(_) | Row::Group(_) | Row::Search(_) | Row::Label(_) | Row::Tag(_) => section,
             Row::Heading { .. }
             | Row::Offer { .. }
             | Row::Workspaces

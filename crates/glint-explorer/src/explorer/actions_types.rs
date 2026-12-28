@@ -137,6 +137,11 @@ pub enum Request {
         /// What to open.
         folders: Vec<Location>,
     },
+    /// Ask where to import the selected files from a portable device.
+    ImportDevice {
+        /// Virtual addresses of files, in the order shown.
+        paths: Vec<PathBuf>,
+    },
     /// Hand these files to the dialog that the window answers: where another window would open them, this one chooses
     /// them ([`Choosing`](super::Choosing)).
     Choose {

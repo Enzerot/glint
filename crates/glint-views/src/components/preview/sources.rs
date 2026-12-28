@@ -42,6 +42,9 @@ pub type TextFn = Rc<dyn Fn(&Path, usize, Option<String>) -> Fut<Result<TextRead
 /// Windows' thumbnail of a picture, as core answers: the path, its date and its size.
 pub type ThumbFn = Rc<dyn Fn(&Path, i64, u64) -> Fut<Result<glint_core::thumbs::Thumbnail, ThumbnailError>>>;
 
+/// A selected device photo, read up to the byte limit on a worker thread.
+pub type DeviceFn = Arc<dyn Fn(&Path, usize) -> io::Result<Vec<u8>> + Send + Sync>;
+
 /// Windows' codecs, which read pictures the preview can't decode itself. Both are work for a background thread.
 #[derive(Clone)]
 pub struct Codecs {
@@ -260,6 +263,7 @@ pub struct Sources {
     /// Windows' own thumbnail of a picture the preview can't decode itself, large: core's answer (the 8-byte
     /// header, then a BMP). Arguments: the path, its date and size.
     pub thumbnail: ThumbFn,
+    pub device_bytes: DeviceFn,
     /// What reads all of such a picture.
     pub codecs: Codecs,
     /// An EPS drawing, where there is something to draw it.
@@ -306,6 +310,7 @@ impl Sources {
             }),
             archive: Rc::new(peek_archive),
             media: Rc::new(read_media),
+            device_bytes: Arc::new(|path, limit| glint_core::portable_device::item(path)?.preview_bytes(limit)),
             thumbnail: Rc::new(move |path, modified, bytes| {
                 let path = into_text(path);
                 let app = app.clone();

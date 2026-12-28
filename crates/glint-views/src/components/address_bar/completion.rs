@@ -109,6 +109,7 @@ pub(super) fn cache_key(dir: &str) -> String {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) enum Look {
     Drive(DriveKind),
+    Device,
     Known(KnownId),
     Folder,
     Archive,

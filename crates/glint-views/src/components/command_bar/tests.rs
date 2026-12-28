@@ -464,6 +464,48 @@ fn a_selection_turns_on_what_acts_on_it_and_names_how_many_rename_takes(cx: &mut
 }
 
 #[gpui_kit::test]
+fn a_device_imports_the_selected_files_without_offering_disk_operations(cx: &mut TestAppContext) {
+    let _guard = testing::lock();
+    let mut rig = open(cx, false, WIDE);
+    let place = Location::device_root("Camera", 123);
+    let root = place.text();
+    let raw = place.join("first.cr2").text().into_owned();
+    let jpg = place.join("second.jpg").text().into_owned();
+    let album = place.join("album").text().into_owned();
+    rig.disk.folder(
+        &root,
+        vec![
+            folder(&root, "album"),
+            file(&root, "first.cr2", 12, 0),
+            file(&root, "second.jpg", 14, 0),
+        ],
+    );
+    rig.go(&root);
+    assert!(rig.facts().location.is_device());
+    assert!(!rig.enabled("Import…"));
+    rig.select(&[&album]);
+    assert!(!rig.enabled("Import…"));
+    rig.select(&[&raw, &jpg, &album]);
+    assert_eq!(rig.facts().selected, 2);
+    assert!(rig.enabled("Import…"));
+    assert!(rig.enabled("Grid, with thumbnails (Ctrl+Shift+2)"));
+    for absent in [
+        "New folder",
+        "Paste (Ctrl+V)",
+        "Cut (Ctrl+X)",
+        "Tools",
+        "Folder sizes",
+        "Disk usage",
+    ] {
+        assert!(!rig.present(absent), "{absent}");
+    }
+    rig.go("C:\\Work");
+    assert!(!rig.present("Import…"));
+    assert!(rig.enabled("New folder"));
+    testing::set_rtl(false);
+}
+
+#[gpui_kit::test]
 fn an_archive_is_read_only_copies_out_and_can_be_extracted_whole_at_its_top(cx: &mut TestAppContext) {
     let _guard = testing::lock();
     let mut rig = open(cx, false, WIDE);

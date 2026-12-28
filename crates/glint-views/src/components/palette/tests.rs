@@ -73,6 +73,45 @@ fn ids(results: &[Command]) -> Vec<&str> {
 }
 
 #[test]
+fn device_commands_keep_preview_and_import_without_disk_actions() {
+    let _guard = testing::lock();
+    let root = r"wpd:\Camera~0123456789abcdef";
+    let photo = file(root, "IMG.JPG", 100, 1);
+    let input = Inputs {
+        path: Location::parse(root),
+        selected: vec![photo.path.clone()],
+        focus_path: Some(into_text(&photo.path)),
+        selection: Selection {
+            chosen: true,
+            focused: true,
+            ..Selection::default()
+        },
+        chosen_entries: vec![photo],
+        ..inputs()
+    };
+    let actions = commands::actions(&input);
+    let ids = ids(&actions);
+    for id in ["quick-look", "import-device", "up", "select-all"] {
+        assert!(ids.contains(&id), "{id}");
+    }
+    for id in [
+        "delete",
+        "copy",
+        "cut",
+        "paste",
+        "copy-path",
+        "properties",
+        "rename",
+        "rotate-right",
+        "file-xray",
+        "add-to-basket",
+    ] {
+        assert!(!ids.contains(&id), "{id}");
+    }
+    assert!(Sending::of(&input).is_none());
+}
+
+#[test]
 fn nothing_typed_lists_the_folders_used_most_then_every_command() {
     let _guard = testing::lock();
     let all = commands::all(&inputs());

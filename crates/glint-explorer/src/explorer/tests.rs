@@ -208,6 +208,81 @@ fn a_folder_whose_name_is_not_valid_unicode_keeps_every_unit_through_back_and_fo
 }
 
 #[gpui_kit::test]
+fn portable_device_folders_have_normal_tab_history_but_no_disk_watch(cx: &mut TestAppContext) {
+    let _guard = testing::lock();
+    let h = harness(cx);
+    let camera = Location::device_root("Camera", 42);
+    let root = camera.text();
+    let card = camera.join("Card");
+    let path = card.text();
+    let entry = folder(&root, "Card");
+    h.disk.folder(&root, vec![entry.clone()]);
+    h.disk.folder(&path, vec![file(&path, "image.jpg", 1024, 0)]);
+    h.disk.on_resolve(&path, &path, true);
+    let id = h.read(cx, Explorer::active_tab_id);
+    assert!(h.go(cx, &root));
+    assert_eq!(tab_name(&camera, &[]), "Camera");
+    assert!(h.task(cx, |e, cx| e.open_entry(&entry, cx)));
+    assert_eq!(h.names(cx), ["image.jpg"]);
+    h.read(cx, |e| {
+        assert_eq!(e.active_tab_id(), id);
+        assert_eq!(e.current_location(), &card);
+        assert!(e.active_tab().unwrap().watched_folder().is_none());
+    });
+    assert!(h.task(cx, Explorer::go_back));
+    assert_eq!(h.path(cx), root);
+    assert!(h.task(cx, Explorer::go_forward));
+    assert!(h.task(cx, Explorer::go_up));
+    assert_eq!(h.selected(cx), ["Card"]);
+    assert!(h.task(cx, Explorer::go_down));
+    assert_eq!(h.path(cx), path);
+    assert!(h.task(cx, Explorer::go_up));
+    assert!(h.task(cx, |e, cx| e.go_to("Card", cx)));
+    assert_eq!(h.path(cx), path);
+    assert!(h.task(cx, Explorer::go_up));
+    assert!(h.task(cx, Explorer::go_up));
+    assert_eq!(h.path(cx), "");
+    assert!(h.task(cx, |e, cx| e.go_to(&path, cx)));
+    assert_eq!(h.path(cx), path);
+}
+
+#[gpui_kit::test]
+fn portable_device_address_without_an_id_needs_a_unique_camera_and_can_select_a_file(cx: &mut TestAppContext) {
+    let _guard = testing::lock();
+    let h = harness(cx);
+    let device = glint_win::shell::devices::PortableDevice::fake("Camera");
+    let card = Location::device_root(device.name(), device.id()).join("Card");
+    let photo = card.join("photo.jpg");
+    h.disk
+        .folder(&card.text(), vec![file(&card.text(), "photo.jpg", 512, 0)]);
+    h.disk.on_resolve(&photo.text(), &photo.text(), false);
+    h.run(cx, |e, _| e.devices = vec![device.clone(), device.clone()].into());
+    let go = |e: &mut Explorer, cx: &mut gpui_kit::Context<Explorer>| e.go_to("wpd:/Camera/Card/photo.jpg", cx);
+    assert!(!h.task(cx, go));
+    h.run(cx, |e, _| e.devices = vec![device].into());
+    assert!(h.task(cx, go));
+    assert_eq!(h.path(cx), card.text());
+    assert_eq!(h.selected(cx), ["photo.jpg"]);
+}
+
+#[gpui_kit::test]
+fn portable_device_results_cannot_replace_a_newer_navigation(cx: &mut TestAppContext) {
+    let _guard = testing::lock();
+    let h = harness(cx);
+    standard_disk(&h.disk);
+    let camera = Location::device_root("Camera", 42);
+    h.disk.folder(&camera.text(), vec![]);
+    let gate = h.disk.hold(&camera.text());
+    let slow = h
+        .explorer
+        .update(cx, |e, cx| e.navigate_task(camera, NavOptions::default(), cx));
+    assert!(h.go(cx, "C:\\b"));
+    gate.close();
+    assert!(!cx.foreground_executor().block_test(slow));
+    assert_eq!(h.path(cx), "C:\\b");
+}
+
+#[gpui_kit::test]
 fn going_up_selects_the_folder_we_came_from_and_stops_at_this_pc(cx: &mut TestAppContext) {
     let _guard = testing::lock();
     let h = harness(cx);

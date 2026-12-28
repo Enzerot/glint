@@ -2201,7 +2201,6 @@ msgstr ""
 
 #: crates/glint-explorer/src/explorer/into_folder.rs
 #: crates/glint-views/src/components/file_list/calm.rs
-#: crates/glint-views/src/dialogs/device.rs
 msgid "This folder is empty"
 msgstr ""
 
@@ -2472,7 +2471,7 @@ msgid "Forward"
 msgstr ""
 
 #: crates/glint-explorer/src/platform/window_state.rs
-#: crates/glint-kit/src/actions.rs crates/glint-views/src/dialogs/device.rs
+#: crates/glint-kit/src/actions.rs
 msgid "Up"
 msgstr ""
 
@@ -2492,6 +2491,7 @@ msgstr ""
 #: crates/glint-views/src/components/answer_bar/draw.rs
 #: crates/glint-views/src/components/menus/folder.rs
 #: crates/glint-views/src/components/menus/item/rows.rs
+#: crates/glint-views/src/components/menus/item.rs
 #: crates/glint-views/src/components/preview/frame/menu.rs
 #: crates/glint-views/src/components/preview/frame.rs
 #: crates/glint-views/src/components/preview/pdf/draw.rs
@@ -2511,6 +2511,7 @@ msgstr ""
 #: crates/glint-views/src/components/menus/item/more.rs
 #: crates/glint-views/src/components/menus/item/rows.rs
 #: crates/glint-views/src/components/menus/item/submenus.rs
+#: crates/glint-views/src/components/menus/item.rs
 #: crates/glint-views/src/components/palette/commands/groups.rs
 #: crates/glint-views/src/components/preview/frame/menu.rs
 #: crates/glint-views/src/components/settings/files.rs
@@ -2596,7 +2597,6 @@ msgstr ""
 #: crates/glint-views/src/components/palette/commands/groups.rs
 #: crates/glint-views/src/components/preview/frame/menu.rs
 #: crates/glint-views/src/dialogs/cleanup/rules.rs
-#: crates/glint-views/src/dialogs/device.rs
 msgid "Select all"
 msgstr ""
 
@@ -2785,7 +2785,6 @@ msgstr ""
 #: crates/glint-views/src/components/palette/commands/groups.rs
 #: crates/glint-views/src/components/settings/tools.rs
 #: crates/glint-views/src/dialogs/cleanup/dialog/chrome.rs
-#: crates/glint-views/src/dialogs/device.rs
 #: crates/glint-views/src/dialogs/history/chrome.rs
 #: crates/glint-views/src/dialogs/plugin/market/view.rs
 #: crates/glint-views/src/dialogs/timeline/chrome.rs
@@ -2990,7 +2989,6 @@ msgstr ""
 #: crates/glint-views/src/components/settings/pages.rs
 #: crates/glint-views/src/components/style/knobs.rs
 #: crates/glint-views/src/components/theme_gallery/stage.rs
-#: crates/glint-views/src/dialogs/device.rs
 #: crates/glint-views/src/dialogs/shortcuts.rs
 msgid "Files"
 msgstr ""
@@ -6014,6 +6012,7 @@ msgid "Open {what}"
 msgstr ""
 
 #: crates/glint-ui/src/workspace/commands/files.rs
+#: crates/glint-views/src/components/menus/item.rs
 msgid "Open in new tabs"
 msgstr ""
 
@@ -6798,7 +6797,6 @@ msgstr ""
 #: crates/glint-views/src/components/menus/view/draw.rs
 #: crates/glint-views/src/dialogs/cleanup/dialog/notices.rs
 #: crates/glint-views/src/dialogs/compare_files/pictures.rs
-#: crates/glint-views/src/dialogs/device.rs
 #: crates/glint-views/src/dialogs/plugin/market/view.rs
 msgid "Loading…"
 msgstr ""
@@ -6890,6 +6888,17 @@ msgstr ""
 
 #: crates/glint-views/src/components/command_bar/groups.rs
 msgid "Tools: File X-Ray, recent changes"
+msgstr ""
+
+#: crates/glint-views/src/components/command_bar/groups.rs
+#: crates/glint-views/src/components/menus/item.rs
+#: crates/glint-views/src/components/palette/commands/groups.rs
+#: crates/glint-views/src/components/settings/transfer.rs
+msgid "Import…"
+msgstr ""
+
+#: crates/glint-views/src/components/command_bar/groups.rs
+msgid "Select files to import. Folders are skipped."
 msgstr ""
 
 #. {0}, {1}: the keys that do it (Ctrl+X), which Glint fills in
@@ -7956,7 +7965,6 @@ msgstr ""
 #: crates/glint-views/src/components/preview/plugin.rs
 #: crates/glint-views/src/components/preview/trouble.rs
 #: crates/glint-views/src/components/theme_gallery/wall.rs
-#: crates/glint-views/src/dialogs/device.rs
 #: crates/glint-views/src/dialogs/media_tools.rs
 #: crates/glint-views/src/dialogs/plugin/market/view.rs
 #: crates/glint-views/src/notices.rs
@@ -9183,6 +9191,7 @@ msgstr ""
 #: crates/glint-views/src/components/menus/folder.rs
 #: crates/glint-views/src/components/menus/item/more.rs
 #: crates/glint-views/src/components/menus/item/rows.rs
+#: crates/glint-views/src/components/menus/item.rs
 msgid "Open in new tab"
 msgstr ""
 
@@ -9303,6 +9312,7 @@ msgstr ""
 
 #: crates/glint-views/src/components/menus/head.rs
 #: crates/glint-views/src/components/menus/mod.rs
+#: crates/glint-views/src/components/this_pc/mod.rs
 msgid "Read-only"
 msgstr ""
 
@@ -9733,7 +9743,6 @@ msgstr ""
 #: crates/glint-views/src/components/miniature/world.rs
 #: crates/glint-views/src/components/preview/pane/several.rs
 #: crates/glint-views/src/components/status_bar/summary.rs
-#: crates/glint-views/src/dialogs/device.rs
 msgid "{n} selected item"
 msgstr ""
 
@@ -9741,7 +9750,6 @@ msgstr ""
 #: crates/glint-views/src/components/miniature/world.rs
 #: crates/glint-views/src/components/preview/pane/several.rs
 #: crates/glint-views/src/components/status_bar/summary.rs
-#: crates/glint-views/src/dialogs/device.rs
 msgid "{n} selected items"
 msgstr ""
 
@@ -10378,6 +10386,12 @@ msgstr ""
 #: crates/glint-views/src/components/preview/cards.rs
 msgid ""
 "Windows' previewers can't look inside an archive. Open the file to see it."
+msgstr ""
+
+#: crates/glint-views/src/components/preview/cards.rs
+#: crates/glint-views/src/components/preview/picture.rs
+#: crates/glint-views/src/components/preview/shell.rs
+msgid "There is no preview for this type of file."
 msgstr ""
 
 #: crates/glint-views/src/components/preview/cards.rs
@@ -11542,10 +11556,6 @@ msgid "Table of {name}"
 msgstr ""
 
 #: crates/glint-views/src/components/preview/shell.rs
-msgid "There is no preview for this type of file."
-msgstr ""
-
-#: crates/glint-views/src/components/preview/shell.rs
 msgid ""
 "Downloaded from the internet: like File Explorer, Glint doesn't preview "
 "these. Open it to see it."
@@ -12659,7 +12669,6 @@ msgstr ""
 #: crates/glint-views/src/components/settings/files.rs
 #: crates/glint-views/src/components/settings/pages.rs
 #: crates/glint-views/src/components/style/knobs.rs
-#: crates/glint-views/src/dialogs/device.rs
 msgid "Preview"
 msgstr ""
 
@@ -14705,11 +14714,6 @@ msgid "Export…"
 msgstr ""
 
 #: crates/glint-views/src/components/settings/transfer.rs
-#: crates/glint-views/src/dialogs/device.rs
-msgid "Import…"
-msgstr ""
-
-#: crates/glint-views/src/components/settings/transfer.rs
 msgid "{part} ({count})"
 msgstr ""
 
@@ -14871,11 +14875,6 @@ msgid "How much of the picture the file list and the preview cover"
 msgstr ""
 
 #: crates/glint-views/src/components/sidebar/draw.rs
-#: crates/glint-views/src/components/this_pc/tiles.rs
-msgid "Open in Glint"
-msgstr ""
-
-#: crates/glint-views/src/components/sidebar/draw.rs
 msgid "Show Quick access as a list"
 msgstr ""
 
@@ -14889,6 +14888,10 @@ msgstr ""
 
 #: crates/glint-views/src/components/sidebar/draw.rs
 msgid "Show Pinned as tiles"
+msgstr ""
+
+#: crates/glint-views/src/components/sidebar/draw.rs
+msgid "Open in Glint"
 msgstr ""
 
 #: crates/glint-views/src/components/sidebar/draw.rs
@@ -17393,7 +17396,6 @@ msgid "Clean up another folder"
 msgstr ""
 
 #: crates/glint-views/src/dialogs/cleanup/dialog/chrome.rs
-#: crates/glint-views/src/dialogs/device.rs
 #: crates/glint-views/src/dialogs/history/chrome.rs
 #: crates/glint-views/src/dialogs/timeline/chrome.rs
 #: crates/glint-views/src/dialogs/versions.rs
@@ -17518,7 +17520,6 @@ msgid "{n} chosen"
 msgstr ""
 
 #: crates/glint-views/src/dialogs/cleanup/dialog/notices.rs
-#: crates/glint-views/src/dialogs/device.rs
 msgid "Stopping…"
 msgstr ""
 
@@ -17617,7 +17618,6 @@ msgid "Clean up “{folder}”"
 msgstr ""
 
 #: crates/glint-views/src/dialogs/cleanup/dialog.rs
-#: crates/glint-views/src/dialogs/device.rs
 msgid "Deselect"
 msgstr ""
 
@@ -18206,14 +18206,6 @@ msgstr ""
 
 #: crates/glint-views/src/dialogs/device.rs
 msgid "Device unavailable. Check the connection and try again."
-msgstr ""
-
-#: crates/glint-views/src/dialogs/device.rs
-msgid "Choose a photo to preview it."
-msgstr ""
-
-#: crates/glint-views/src/dialogs/device.rs
-msgid "Preview unavailable. You can still import the file."
 msgstr ""
 
 #: crates/glint-views/src/dialogs/history/chrome.rs

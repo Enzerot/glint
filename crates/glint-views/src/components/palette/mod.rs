@@ -197,6 +197,9 @@ impl Palette {
 
     /// Reads the editors (each time the palette opens) and adds their commands to the list.
     fn ask_tools(&self, cx: &mut Context<Self>) -> Task<()> {
+        if self.inputs.path.is_device() {
+            return Task::ready(());
+        }
         // The editors are looked for with the folder's text.
         let asking = (self.sources.tools)(self.inputs.path.text().into_owned());
         cx.spawn(async move |this, cx| {
@@ -214,6 +217,9 @@ impl Palette {
     /// Looks at what lies around the selected items and the folder shown, when a plugin's command asks for that, and adds
     /// the commands that are for such items to the list.
     fn look_around(&mut self, cx: &mut Context<Self>) {
+        if self.inputs.path.is_device() {
+            return;
+        }
         let Inputs {
             plugins,
             path,

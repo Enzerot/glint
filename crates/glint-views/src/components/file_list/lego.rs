@@ -22,7 +22,7 @@ use glint_model::aware::Kind;
 use glint_model::entries::{FileEntry, older_first};
 use glint_model::file_lego::{LegoAction, classify_drop, open_in, pack_into, program_name};
 use glint_model::num::{nearest_f32, saturating_usize, usize_from_u64};
-use glint_model::paths::{base_name, into_text};
+use glint_model::paths::{base_name, into_text, is_device};
 use gpui_kit::AnimationExt as _;
 use std::f32::consts::{FRAC_PI_2, TAU};
 use std::path::{Path as FilePath, PathBuf};
@@ -119,7 +119,7 @@ pub(crate) fn accept(name: String, recipe: &LegoAction, cx: &App) {
 /// The File Lego recipe for dropping `dragged` on `entry`, if there is one. What a shortcut leads to is asked for, and
 /// until it is known there is none.
 pub(crate) fn recipe(dragged: &[PathBuf], entry: &FileEntry, cx: &mut App) -> Option<LegoAction> {
-    if entry.dir {
+    if entry.dir || is_device(&entry.path) {
         return None;
     }
     // A folder is no checksum file and no text, whatever it is called.
@@ -152,7 +152,7 @@ pub(crate) fn dropped(recipe: LegoAction, rows: &Rows) -> LegoAction {
 /// asked for, as in [`recipe`].
 pub(crate) fn opens_in(dragged: &[PathBuf], entry: &FileEntry, cx: &mut App) -> Option<LegoAction> {
     // A window that answers a program's dialog is there to choose files in.
-    if entry.dir || file_dialog::is_one(cx) {
+    if entry.dir || is_device(&entry.path) || file_dialog::is_one(cx) {
         return None;
     }
     if entry.ext() != "lnk" {

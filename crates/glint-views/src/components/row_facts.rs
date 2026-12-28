@@ -21,6 +21,7 @@ use glint_model::columns::clock_time;
 use glint_model::entries::{FileEntry, MediaFacts, is_archived, is_recycled};
 use glint_model::format::{format_date, format_full_date};
 use glint_model::marks::Marks;
+use glint_model::paths::is_device;
 use std::collections::HashMap;
 use std::collections::hash_map::Entry;
 use std::hash::{DefaultHasher, Hash, Hasher};
@@ -83,7 +84,7 @@ pub fn can_be_taken(entry: &FileEntry) -> bool {
 /// Recycle Bin (its path is not where the file is).
 #[must_use]
 pub fn on_this_disk(entry: &FileEntry) -> bool {
-    !is_archived(entry) && !is_recycled(entry)
+    !is_device(&entry.path) && !is_archived(entry) && !is_recycled(entry)
 }
 
 /// Whether `path` is on another computer (a share, `\\server\share\…`, or a mapped network drive). A row there

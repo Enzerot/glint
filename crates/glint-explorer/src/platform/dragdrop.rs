@@ -25,7 +25,7 @@ use crate::unheard::{Unheard, unheard};
 use crate::{core_bridge, interface_size, t};
 use glint_core::host::async_runtime::{self, JoinError};
 use glint_core::shell::DragOutcome;
-use glint_model::paths::{into_text, volume_of};
+use glint_model::paths::{into_text, is_device, volume_of};
 use glint_win::CallError;
 use glint_win::clipboard::Promised;
 use glint_win::shell::drag::DropEffect as Effects;
@@ -83,6 +83,8 @@ pub enum DropPlace {
     /// No folder: the files stay where they are (the basket, the sidebar's pins, a File Lego recipe).
     #[default]
     Aside,
+    /// A portable device is read-only.
+    Device,
     /// A folder.
     Folder {
         /// The drive ("C:") or share it is on, "" for neither.
@@ -96,7 +98,9 @@ impl DropPlace {
     /// What the folder `dest` is to a drop.
     #[must_use]
     pub fn of(dest: &Path) -> Self {
-        if is_bin(dest) {
+        if is_device(dest) {
+            Self::Device
+        } else if is_bin(dest) {
             Self::RecycleBin
         } else {
             Self::Folder { drive: drive_of(dest) }
@@ -202,6 +206,9 @@ pub enum DropEvent {
 /// A source that doesn't allow that gets what it does allow, a copy before anything else.
 #[must_use]
 pub fn effect_for(drag: &Drag, from: Option<&str>, place: &DropPlace) -> DropEffect {
+    if *place == DropPlace::Device {
+        return DropEffect::None;
+    }
     let Keys { shift, control, alt } = drag.keys;
     let wanted = if *place == DropPlace::RecycleBin {
         DropEffect::Move
@@ -578,6 +585,9 @@ pub fn start_drag_out(
         .and_then(|core| core.app.window(label));
     let allowed = offer.allowed();
     async move {
+        if paths.iter().any(|path| is_device(path)) {
+            return Ok(DragEnd::Released);
+        }
         let window = window.ok_or(DragError::NoWindow)?;
         let dragging = async_runtime::spawn(glint_core::shell::start_drag(window, paths, allowed));
         Ok(dragging.await??.into())
@@ -632,6 +642,14 @@ mod tests {
     /// What dropping files of C: in a folder on `drive` does.
     fn dropped_on(drive: &str, drag: Drag) -> DropEffect {
         effect_for(&drag, Some("C:"), &folder_on(drive))
+    }
+
+    #[test]
+    fn device_drops_are_refused_with_every_modifier() {
+        let place = DropPlace::of(Path::new(r"wpd:\Camera~0123456789abcdef\DCIM"));
+        for keys in [PLAIN, SHIFT, CONTROL, ALT] {
+            assert_eq!(effect_for(&holding(keys), Some("C:"), &place), DropEffect::None);
+        }
     }
 
     #[test]

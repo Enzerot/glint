@@ -847,7 +847,7 @@ impl Tab {
     /// The tab goes to `to`: the deepest folder it was in stays known while `to` is above that one.
     pub(super) fn keep_way_down(&mut self, to: &Location) {
         let deepest = self.below.take().unwrap_or_else(|| self.location.clone());
-        self.below = (deepest.is_folder_path() && is_above(to, &deepest)).then_some(deepest);
+        self.below = ((deepest.is_folder_path() || deepest.is_device()) && is_above(to, &deepest)).then_some(deepest);
     }
 
     /// Forgets the way down when the folder shown was read and has no such folder in it any more.
@@ -897,7 +897,7 @@ impl Tab {
         match &self.location {
             Location::Disk(path) => self.server().is_none().then_some(path),
             Location::Archive { file, .. } => file.parent(),
-            Location::Place(_) => None,
+            Location::Device(_) | Location::Place(_) => None,
         }
     }
 

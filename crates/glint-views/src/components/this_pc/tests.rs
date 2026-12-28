@@ -206,6 +206,45 @@ fn a_click_on_a_folder_or_a_drive_opens_it_in_this_pane(cx: &mut TestAppContext)
 }
 
 #[gpui_kit::test]
+fn a_camera_opens_in_the_pane_or_a_new_tab_and_cannot_receive_files(cx: &mut TestAppContext) {
+    let _guard = testing::lock();
+    let (mut visual, view, explorer, disk) = setup(cx, standard_drives(), false);
+    let device = PortableDevice::fake("Camera");
+    let root = Location::device_root(device.name(), device.id());
+    disk.folder(&root.text(), vec![]);
+    let ix = visual.update(|_, cx| {
+        view.update(cx, |page, cx| {
+            let index = page.known.len() + page.drives.len();
+            page.drives
+                .push(DriveTile::device(&device, cx.focus_handle().tab_stop(true)));
+            cx.notify();
+            index
+        })
+    });
+    frame(&mut visual);
+    assert_eq!(role_of(&mut visual, "Camera"), Some(Role::Button));
+    assert!(!model::drop_accepted(&[PathBuf::from(DOWNLOADS)], &root, false));
+    let events = record(&mut visual, &view);
+    visual.update(|window, cx| {
+        window.click_with_options(
+            ("this-pc-drive", ix),
+            ClickOptions::default().with_button(MouseButton::Middle),
+            cx,
+        );
+    });
+    settle(&mut visual);
+    explorer.read_with(&visual, |e, _| {
+        let tabs = &e.panes()[0].tabs;
+        assert_eq!(tabs.len(), 2);
+        assert_eq!(e.tab(tabs[1]).map(|t| &t.location), Some(&root));
+    });
+    assert_eq!(path(&mut visual, &explorer), THIS_PC);
+    click(&mut visual, ("this-pc-drive", ix));
+    assert_eq!(path(&mut visual, &explorer), root.text());
+    assert!(events.borrow().is_empty());
+}
+
+#[gpui_kit::test]
 fn a_middle_click_opens_the_folder_in_a_new_tab_and_stays_here(cx: &mut TestAppContext) {
     let _guard = testing::lock();
     let (mut visual, _view, explorer, _disk) = setup(cx, standard_drives(), false);

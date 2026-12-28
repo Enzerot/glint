@@ -6,7 +6,8 @@
 
 use crate::dialogs::action_run::CoreError;
 use glint_model::entries::{FileEntry, is_hidden};
-use glint_model::paths::parent_path;
+use glint_model::location::Location;
+use glint_model::paths::{is_device, parent_path};
 use std::collections::HashMap;
 use std::future::Future;
 use std::pin::Pin;
@@ -17,6 +18,8 @@ use std::sync::Arc;
 pub struct Subfolder {
     pub name: String,
     pub children: Option<bool>,
+    /// A device item can have the same name as its neighbour, so its address comes from its listing.
+    pub device: Option<Box<Location>>,
 }
 
 /// What the tree knows of one folder's contents (`Kids`).
@@ -39,6 +42,22 @@ pub(super) type SubfolderSource =
 pub(super) fn core_subfolders() -> SubfolderSource {
     Arc::new(|path, hidden| {
         Box::pin(async move {
+            if is_device(std::path::Path::new(&path)) {
+                let entries = glint_core::host::async_runtime::spawn_blocking(move || {
+                    glint_core::portable_device::list(std::path::Path::new(&path))
+                })
+                .await?
+                .map_err(CoreError::failed)?;
+                return Ok(entries
+                    .into_iter()
+                    .filter(|entry| entry.dir && (hidden || !is_hidden(entry)))
+                    .map(|entry| Subfolder {
+                        name: entry.name,
+                        children: None,
+                        device: Some(Box::new(Location::from_path(entry.path))),
+                    })
+                    .collect());
+            }
             let found = glint_core::fsx::list_subfolders(path, hidden)
                 .await
                 .map_err(CoreError::failed)?;
@@ -47,6 +66,7 @@ pub(super) fn core_subfolders() -> SubfolderSource {
                 .map(|f| Subfolder {
                     name: glint_model::paths::into_text(f.name),
                     children: f.children,
+                    device: None,
                 })
                 .collect())
         })
@@ -211,9 +231,10 @@ impl Tree {
             .map(|e| Subfolder {
                 name: e.name.clone(),
                 children: known.get(&e.lower).copied().flatten(),
+                device: is_device(&e.path).then(|| Box::new(Location::from_path(&e.path))),
             })
             .collect();
-        if now.len() == before.len() && now.iter().zip(before).all(|(a, b)| a.name == b.name) {
+        if now == before {
             return false;
         }
         self.kids.insert(key, Kids::Listed(now));
@@ -244,6 +265,7 @@ mod tests {
         Subfolder {
             name: name.into(),
             children,
+            device: None,
         }
     }
 

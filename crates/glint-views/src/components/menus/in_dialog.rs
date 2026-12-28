@@ -45,6 +45,7 @@ fn works(run: &Run) -> bool {
         Run::Do(task) => !matches!(
             task,
             Task::OpenInNewTabs(_)
+                | Task::ImportDevice { .. }
                 | Task::OpenInOtherPane { .. }
                 | Task::OpenSideBySide { .. }
                 | Task::TogglePin(_)

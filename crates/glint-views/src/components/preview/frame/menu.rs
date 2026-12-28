@@ -12,7 +12,7 @@ use crate::kit::prelude::*;
 use crate::{actions, t};
 use glint_model::entries::{FileEntry, is_archive_file, is_archived, is_closed, is_recycled};
 use glint_model::location::Location;
-use glint_model::paths::{into_text, is_shadow_path};
+use glint_model::paths::{into_text, is_device, is_shadow_path};
 
 /// What a row of the menu does.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -98,6 +98,10 @@ fn save_row(saves_csv: bool) -> Option<Entry> {
     saves_csv.then(|| Entry::pick(t!("Save as CSV…"), IconName::FileDown, Action::SaveCsv))
 }
 
+pub(super) fn can_open(entry: &FileEntry) -> bool {
+    !is_recycled(entry) && (entry.dir || !is_device(&entry.path))
+}
+
 /// Opening it, or getting it back out of the Recycle Bin.
 fn open_rows(entry: &FileEntry) -> Vec<Entry> {
     if is_recycled(entry) {
@@ -112,6 +116,9 @@ fn open_rows(entry: &FileEntry) -> Vec<Entry> {
             .into_iter()
             .chain(origin)
             .collect();
+    }
+    if !can_open(entry) {
+        return Vec::new();
     }
     let icon = if entry.dir {
         IconName::FolderOpen
@@ -137,6 +144,9 @@ fn can_open_with(entry: &FileEntry) -> bool {
 /// Where it is, and what it is called.
 fn path_rows(entry: &FileEntry, place: Place) -> Vec<Entry> {
     let name = Entry::pick(t!("Copy name"), IconName::ClipboardType, Action::CopyName);
+    if is_device(&entry.path) {
+        return vec![name];
+    }
     if is_recycled(entry) {
         let path = Entry::pick(t!("Copy original path"), IconName::ClipboardCopy, Action::CopyPath);
         return vec![path, name];
@@ -164,7 +174,7 @@ fn about_rows(entry: &FileEntry, place: Place) -> Vec<Entry> {
             Action::XRay,
         ));
     }
-    if !is_archived(entry) && !is_recycled(entry) {
+    if !is_device(&entry.path) && !is_archived(entry) && !is_recycled(entry) {
         let row = Entry::pick(t!("Properties"), IconName::Info, Action::Properties);
         rows.push(with_the_lists_key(row, Command::Properties, place));
     }
@@ -282,7 +292,7 @@ impl EntryView {
     /// Opens it as a double-click on its row does. Quick Look closes, as it would be over what opens. An item in the
     /// Recycle Bin is only looked at.
     pub fn open(&self, cx: &mut Context<Self>) {
-        if is_recycled(&self.entry) {
+        if !can_open(&self.entry) {
             return;
         }
         explorer::explorer(cx).update(cx, |explorer, cx| explorer.open_entry(&self.entry, cx).detach());
@@ -371,6 +381,11 @@ mod tests {
     fn each_kind_of_item_is_offered_what_can_be_done_with_it() {
         const DIR: &str = r"C:\x";
         let cases = [
+            (file(r"wpd:\Camera~0123456789abcdef\Card", "a.jpg", 1, 1), "Copy name"),
+            (
+                folder(r"wpd:\Camera~0123456789abcdef\Card", "DCIM"),
+                "Open, —, Copy name",
+            ),
             (
                 file(DIR, "a.txt", 1, 1),
                 "Open, Open with…, —, Show in File Explorer, Copy path, Copy name, —, File X-Ray, Properties",

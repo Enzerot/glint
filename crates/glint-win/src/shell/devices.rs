@@ -27,6 +27,12 @@ pub struct PortableDevice {
     parsing_name: OsString,
 }
 
+fn identifier(bytes: &[u8]) -> u64 {
+    bytes.iter().fold(0xcbf2_9ce4_8422_2325, |hash, &byte| {
+        (hash ^ u64::from(byte)).wrapping_mul(0x0100_0000_01b3)
+    })
+}
+
 impl fmt::Debug for PortableDevice {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.debug_struct("PortableDevice")
@@ -36,6 +42,25 @@ impl fmt::Debug for PortableDevice {
 }
 
 impl PortableDevice {
+    /// Stable address component, without exposing the shell's device serial in saved paths.
+    #[must_use]
+    pub fn id(&self) -> u64 {
+        identifier(self.parsing_name.as_encoded_bytes())
+    }
+
+    /// Resolves a virtual drive using the devices that are connected now.
+    ///
+    /// # Errors
+    /// When enumeration fails or the device is no longer connected.
+    pub fn find(id: u64) -> io::Result<Self> {
+        let _com = apartment()?;
+        connected()
+            .map_err(failure)?
+            .into_iter()
+            .find(|device| device.id() == id)
+            .ok_or_else(|| io::ErrorKind::NotConnected.into())
+    }
+
     /// The device's friendly name, as shown by File Explorer.
     #[must_use]
     pub fn name(&self) -> &str {
@@ -74,6 +99,7 @@ pub struct PortableItem {
     name: String,
     folder: bool,
     size: Option<u64>,
+    modified: i64,
 }
 
 impl fmt::Debug for PortableItem {
@@ -110,12 +136,28 @@ fn children(folder: &IShellItem) -> io::Result<Vec<PortableItem>> {
 }
 
 impl PortableItem {
+    /// Distinguishes sibling items whose display names are identical.
+    #[must_use]
+    pub fn id(&self) -> u64 {
+        identifier(&self.id)
+    }
+
+    /// Last write time in milliseconds since the Unix epoch, or zero if unavailable.
+    #[must_use]
+    pub fn modified(&self) -> i64 {
+        self.modified
+    }
+
     /// # Errors
     /// When Windows can't identify, classify or name this item.
     fn from_item(item: &IShellItem) -> io::Result<Self> {
         const SIZE: PROPERTYKEY = PROPERTYKEY {
             fmtid: GUID::from_u128(0xb725f130_47ef_101a_a5f1_02608c9eebac),
             pid: 12,
+        };
+        const MODIFIED: PROPERTYKEY = PROPERTYKEY {
+            fmtid: SIZE.fmtid,
+            pid: 14,
         };
         const NAME: PROPERTYKEY = PROPERTYKEY {
             fmtid: GUID::from_u128(0x41cf5ae0_f75a_4806_bd87_59c7d9248eb9),
@@ -130,13 +172,20 @@ impl PortableItem {
         let folder = unsafe { item.GetAttributes(flags)? } & flags == SFGAO_FOLDER;
         let props = item.cast::<IShellItem2>().ok().filter(|_| !folder);
         // SAFETY: both keys live through each call. GetString hands over a COM-allocated string.
-        let (name, size) = unsafe {
+        let (name, size, modified) = unsafe {
             let name = props
                 .as_ref()
                 .and_then(|p| p.GetString(&NAME).ok())
                 .map(|p| crate::com::CoTaskString::new(p).to_os_string());
             let size = props.as_ref().and_then(|p| p.GetUInt64(&SIZE).ok());
-            (name, size)
+            let modified = props
+                .as_ref()
+                .and_then(|p| p.GetFileTime(&MODIFIED).ok())
+                .map(|time| (u64::from(time.dwHighDateTime) << 32) | u64::from(time.dwLowDateTime))
+                .filter(|ticks| *ticks != 0)
+                .and_then(crate::time::unix_ms)
+                .unwrap_or_default();
+            (name, size, modified)
         };
         let name = name
             .filter(|n| !n.is_empty())
@@ -148,6 +197,7 @@ impl PortableItem {
             name,
             folder,
             size,
+            modified,
         })
     }
 
@@ -293,6 +343,7 @@ impl PortableItem {
             name: name.to_owned(),
             folder,
             size: None,
+            modified: 0,
             id: Arc::default(),
         }
     }

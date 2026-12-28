@@ -13,6 +13,7 @@ use crate::{aware, persistence, plugins, state, t};
 use glint_model::aware::Kind;
 use glint_model::entries::FileEntry;
 use glint_model::location::Location;
+use glint_model::paths::is_device;
 use std::path::{Path, PathBuf};
 
 impl MenuHost {
@@ -56,7 +57,8 @@ impl MenuHost {
         // and the menu waits up to [`LOOK_FIRST`] for it. It opens the moment every item's answers are in, or when
         // the run that looks for them has ended. What is suggested is decided once, when the menu opens. A
         // selection bigger than [`aware::MOST_TO_LOOK_AT`] isn't probed, so its menu opens at once.
-        let aware = aware::try_shared(cx).filter(|_| chosen.len() <= aware::MOST_TO_LOOK_AT);
+        let aware = aware::try_shared(cx)
+            .filter(|_| chosen.len() <= aware::MOST_TO_LOOK_AT && !chosen.iter().any(|e| is_device(&e.path)));
         if let Some(aware) = &aware {
             aware.update(cx, |aware, cx| Self::look(aware, &chosen, cx));
         }
@@ -195,7 +197,13 @@ impl MenuHost {
     ) {
         let mut ctx = self.item_ctx(pane, cx);
         // Tags are read by the path as text, so an item whose path isn't Unicode has none.
-        ctx.data.read_tags(cx, chosen.iter().filter_map(|e| e.path.to_str()));
+        ctx.data.read_tags(
+            cx,
+            chosen
+                .iter()
+                .filter(|e| !is_device(&e.path))
+                .filter_map(|e| e.path.to_str()),
+        );
         let nodes = Self::item_nodes(&chosen, &mut ctx, cx);
         let label = t!("Item menu");
         self.show(
@@ -441,6 +449,9 @@ impl MenuHost {
         cx: &mut Context<Self>,
     ) {
         self.close(cx);
+        if paths.iter().any(|path| is_device(path)) {
+            return;
+        }
         #[cfg(any(test, feature = "test-support"))]
         self.shell_calls.borrow_mut().push((paths.clone(), at));
         // Headless tests can't show the shell's menu.
@@ -564,7 +575,7 @@ impl MenuHost {
                         .cloned()
                         .collect();
                 }
-                if tab.archive().is_none() {
+                if tab.archive().is_none() && !tab.location.is_device() {
                     // The menus name the other pane's folder as text.
                     ctx.other_listing = tab
                         .shared_entries()

@@ -11,6 +11,7 @@ use crate::components::keyed::{keyed, keyed_with, keys_of};
 use crate::components::menus::MenuEvent;
 use crate::components::shown::choose_view;
 use crate::components::viz;
+use crate::dialogs::device;
 use crate::kit::prelude::*;
 use crate::theme::{self, Tokens};
 use crate::{actions, i18n, notices, t};
@@ -218,6 +219,15 @@ impl CommandBar {
             .relative()
             .flex_none()
             .gap(space(0.5));
+        if f.location.is_device() {
+            let button = self.device_button(labels, t, cx);
+            return (
+                group
+                    .child(button)
+                    .child(width_probe(&self.measured, Width::Left, cx.entity_id())),
+                true,
+            );
+        }
         if f.access.bin {
             return (self.bin_group(group, labels, t, cx), true);
         }
@@ -244,6 +254,55 @@ impl CommandBar {
             group.child(width_probe(&self.measured, Width::Left, cx.entity_id())),
             !first,
         )
+    }
+
+    fn device_button(&self, labels: bool, t: &Tokens, cx: &mut Context<Self>) -> Button {
+        if device::importing(cx) {
+            return word(
+                cx,
+                t,
+                Word {
+                    id: "device-stop-bar",
+                    icon: IconName::Square,
+                    label: t!("Stop"),
+                    shown: labels,
+                    tip: t!("Stop"),
+                    pressed: None,
+                },
+            )
+            .on_click(|_, _, cx| device::stop(cx));
+        }
+        word(
+            cx,
+            t,
+            Word {
+                id: "device-import",
+                icon: IconName::Download,
+                label: t!("Import…"),
+                shown: labels,
+                tip: t!("Select files to import. Folders are skipped."),
+                pressed: None,
+            },
+        )
+        .disabled(self.facts.selected == 0)
+        .on_click(cx.listener(|this, _, window, cx| {
+            let Some(tab) = this
+                .explorer
+                .read(cx)
+                .active_tab()
+                .filter(|tab| tab.location.is_device())
+            else {
+                return;
+            };
+            let paths = tab
+                .rows
+                .chosen(&tab.selection)
+                .into_iter()
+                .filter(|entry| !entry.dir)
+                .map(|entry| entry.path.clone())
+                .collect();
+            device::import(paths, window, cx);
+        }))
     }
 
     /// Cut and Copy.
@@ -811,7 +870,7 @@ impl CommandBar {
         };
         let all = fold < Fold::Toggles;
         let mut switches = Vec::new();
-        if all {
+        if all && !f.location.is_device() {
             switches.push(self.switch(hidden, t, cx).into_any_element());
         }
         if all && (f.shows.flat || f.folder.can_flat) {
@@ -822,7 +881,7 @@ impl CommandBar {
             switches.push(self.switch(preview, t, cx).into_any_element());
             switches.push(self.switch(dual, t, cx).into_any_element());
         }
-        if all {
+        if all && !f.location.is_device() {
             switches.push(self.switch(compare, t, cx).into_any_element());
         }
         switches

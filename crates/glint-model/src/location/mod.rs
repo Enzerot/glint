@@ -4,6 +4,7 @@
 //! what the matching `paths` function gives for that text. A path that isn't valid Unicode keeps every unit, because
 //! its unpaired surrogates are swapped for stand-ins while a rule runs (`stand_in.rs`).
 
+mod device;
 mod moves;
 #[cfg(test)]
 mod proptests;
@@ -36,6 +37,8 @@ pub enum Location {
     /// A folder Windows lists by its path, such as a drive's folder, a share, a server's list of shares, a WSL folder
     /// or a shadow copy.
     Disk(PathBuf),
+    /// A virtual WPD address. Its components identify shell objects, never paths on the local disk.
+    Device(PathBuf),
     /// A folder in an archive, or the archive's top.
     Archive {
         /// The archive, up to the end of the first name with an archive's extension.
@@ -116,6 +119,9 @@ impl Location {
     #[must_use]
     pub fn from_path(path: impl Into<PathBuf>) -> Location {
         let path = path.into();
+        if paths::is_device(&path) {
+            return Location::Device(path);
+        }
         match place_or_archive(&path) {
             Some(location) => location,
             None => Location::Disk(path),
@@ -130,7 +136,7 @@ impl Location {
     )]
     pub fn text(&self) -> Cow<'_, str> {
         match self {
-            Location::Disk(path) => path.to_string_lossy(),
+            Location::Disk(path) | Location::Device(path) => path.to_string_lossy(),
             Location::Archive { file, inside } => Cow::Owned(format!("{}{inside}", file.to_string_lossy())),
             Location::Place(place) => Cow::Borrowed(place.text()),
         }
@@ -140,7 +146,7 @@ impl Location {
     #[must_use]
     pub fn os_text(&self) -> Cow<'_, OsStr> {
         match self {
-            Location::Disk(path) => Cow::Borrowed(path.as_os_str()),
+            Location::Disk(path) | Location::Device(path) => Cow::Borrowed(path.as_os_str()),
             Location::Archive { file, inside } => {
                 let mut path = file.as_os_str().to_owned();
                 path.push(inside);
@@ -198,7 +204,7 @@ impl Location {
     /// Whether this is a folder, on a disk or in an archive, rather than a place, as [`paths::is_folder_path`] tells.
     #[must_use]
     pub fn is_folder_path(&self) -> bool {
-        !matches!(self, Location::Place(_))
+        matches!(self, Location::Disk(_) | Location::Archive { .. })
     }
 
     /// Whether this is in an archive or is an archive's top, as [`paths::in_archive_path`] tells.
@@ -220,7 +226,7 @@ impl Location {
     pub fn server(&self) -> Option<&str> {
         match self {
             Location::Disk(path) => path.to_str().and_then(paths::server_alone),
-            Location::Archive { .. } | Location::Place(_) => None,
+            Location::Archive { .. } | Location::Place(_) | Location::Device(_) => None,
         }
     }
 
@@ -235,6 +241,9 @@ impl Location {
     /// `name` in this folder, joined as [`paths::join_path`] joins it.
     #[must_use]
     pub fn join(&self, name: impl AsRef<OsStr>) -> Location {
+        if self.is_device() {
+            return self.join_device_item(&paths::into_text(name.as_ref()), None);
+        }
         let (folder, name) = (self.os_text(), name.as_ref());
         let stand_ins = StandIns::new(&[&folder, name]);
         let joined = paths::join_path(&stand_ins.text(&folder), &stand_ins.text(name));
@@ -244,6 +253,9 @@ impl Location {
     /// The last name, as [`paths::base_name`] finds it, with U+FFFD for each unpaired surrogate.
     #[must_use]
     pub fn base_name(&self) -> Cow<'_, str> {
+        if self.is_device() {
+            return Cow::Owned(device::label(paths::base_name(&self.text())));
+        }
         // The rule cuts only at separators, so U+FFFD can stand for an unpaired surrogate.
         match self.text() {
             Cow::Borrowed(text) => Cow::Borrowed(paths::base_name(text)),
@@ -259,6 +271,9 @@ impl Location {
 
     /// [`Location::crumbs`], with a shadow copy's top named by `name_of_shadow`, which gets a path in the shadow copy.
     fn crumbs_with(&self, name_of_shadow: impl Fn(&str) -> String) -> Vec<Crumb> {
+        if self.is_device() {
+            return self.device_crumbs();
+        }
         let path = self.os_text();
         #[expect(
             clippy::disallowed_methods,
@@ -339,6 +354,9 @@ impl Location {
     /// already and is neither this folder nor a folder above it.
     #[must_use]
     pub fn droppable(&self, item: &Path) -> bool {
+        if self.is_device() {
+            return false;
+        }
         let folder = self.os_text();
         let stand_ins = StandIns::new(&[&folder, item.as_os_str()]);
         let item = stand_ins.text(item.as_os_str()).into_owned();
@@ -396,7 +414,9 @@ fn split_archive(text: &str) -> Option<(&str, &str)> {
 impl PartialEq for Location {
     fn eq(&self, other: &Self) -> bool {
         match (self, other) {
-            (Location::Disk(a), Location::Disk(b)) => a.as_os_str() == b.as_os_str(),
+            (Location::Disk(a), Location::Disk(b)) | (Location::Device(a), Location::Device(b)) => {
+                a.as_os_str() == b.as_os_str()
+            }
             (
                 Location::Archive { file, inside },
                 Location::Archive {
@@ -416,7 +436,7 @@ impl Hash for Location {
     fn hash<H: Hasher>(&self, state: &mut H) {
         std::mem::discriminant(self).hash(state);
         match self {
-            Location::Disk(path) => path.as_os_str().hash(state),
+            Location::Disk(path) | Location::Device(path) => path.as_os_str().hash(state),
             Location::Archive { file, inside } => {
                 file.as_os_str().hash(state);
                 inside.hash(state);

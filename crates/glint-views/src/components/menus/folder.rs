@@ -265,6 +265,22 @@ pub fn folder_menu(place: &Location, current: bool, c: &FolderCtx) -> Vec<Node> 
     if place.plugin_place().is_some() {
         return page_menu(place, current, c);
     }
+    if place.is_device() {
+        if !current {
+            return page_menu(place, current, c);
+        }
+        let mut rows = vec![refresh_entry().node(), select_all_entry(false).node()];
+        rows.extend(reselect_row(view));
+        if let Some(view) = view {
+            rows.extend([
+                separator(),
+                view_menu(&view.look),
+                sort_menu(&view.look),
+                group_menu(view.look.group),
+            ]);
+        }
+        return rows;
+    }
 
     let f = Facts::new(place, &folder, current, c, view);
 

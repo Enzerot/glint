@@ -868,6 +868,94 @@ fn a_color_that_isnt_copied_is_said(cx: &mut TestAppContext) {
 }
 
 #[gpui_kit::test]
+fn device_jpeg_is_read_in_memory_and_shared_by_the_pane_and_quick_look(cx: &mut TestAppContext) {
+    let _guard = testing::lock();
+    let mut env = setup(cx);
+    let (_, jpeg) = testing::pictures::of_every_kind(12, 8)
+        .into_iter()
+        .find(|(ext, _)| *ext == "jpg")
+        .unwrap();
+    let reads = Arc::new(AtomicUsize::new(0));
+    let count = reads.clone();
+    let sources = Sources {
+        device_bytes: Arc::new(move |path, limit| {
+            assert_eq!(path, Path::new(r"wpd:\Camera~0123456789abcdef\Card\01.JPG"));
+            assert_eq!(limit, 64 << 20);
+            count.fetch_add(1, Ordering::Relaxed);
+            Ok(jpeg.clone())
+        }),
+        ..env.fake.sources()
+    };
+    env.visual.update(|_, cx| sources::init_with(cx, sources));
+    env.folder = r"wpd:\Camera~0123456789abcdef".into();
+    env.open_folder("Card", |dir| {
+        vec![file(dir, "01.JPG", 0, 1), file(dir, "02.JPG", 100, 1)]
+    });
+    env.select("01.JPG");
+    assert_eq!(size_shown(&mut env), Some((12., 8.)));
+    assert!(!env.has_id("preview-open"));
+    assert!(!env.has_id("preview-rotate"));
+    assert!(!env.has_id("preview-copy-picture"));
+    assert!(!env.has_id("preview-copy-text"));
+    env.look();
+    assert_eq!(
+        env.looked_as::<PictureView>()
+            .read_with(&env.visual, |p, _| p.dimensions()),
+        Some((12., 8.))
+    );
+    let imports = Rc::new(RefCell::new(Vec::new()));
+    let seen = imports.clone();
+    env.visual.update(|_, cx| {
+        cx.subscribe(&env.explorer, move |_, event: &explorer::ExplorerEvent, _| {
+            if let explorer::ExplorerEvent::Request(explorer::Request::ImportDevice { paths }) = event {
+                seen.borrow_mut().push(paths.clone());
+            }
+        })
+        .detach();
+    });
+    env.press("ctrl-c");
+    env.settle();
+    assert_eq!(imports.take(), [vec![PathBuf::from(env.path("01.JPG"))]]);
+    assert!(env.disk.clipboard().is_none());
+    env.press("delete");
+    env.settle();
+    assert_eq!(env.looked_at().as_deref(), Some("01.JPG"));
+    assert!(env.disk.ops().is_empty());
+    assert_eq!(reads.load(Ordering::Relaxed), 1);
+    assert_eq!(env.fake.count("media"), 0);
+    assert_eq!(env.fake.count("thumbnail"), 0);
+}
+
+#[gpui_kit::test]
+fn device_raw_video_and_oversize_photos_only_ask_for_thumbnails(cx: &mut TestAppContext) {
+    let _guard = testing::lock();
+    let mut env = setup(cx);
+    *env.fake.thumbnail.borrow_mut() = Some(thumbnail_answer(24, 16, [1, 2, 3]));
+    env.folder = r"wpd:\Camera~0123456789abcdef".into();
+    env.open_folder("Card", |dir| {
+        vec![
+            file(dir, "01.CR2", 1024, 1),
+            file(dir, "02.MOV", 0, 1),
+            file(dir, "03.JPG", (64 << 20) + 1, 1),
+            file(dir, "04.TXT", 1024, 1),
+            folder(dir, "DCIM"),
+        ]
+    });
+    for name in ["01.CR2", "02.MOV", "03.JPG"] {
+        env.select(name);
+        assert_eq!(size_shown(&mut env), Some((24., 16.)), "{name}");
+    }
+    env.select("04.TXT");
+    assert_eq!(env.body(), Some(Body::Unavailable));
+    env.select("DCIM");
+    assert_eq!(env.body(), Some(Body::Folder));
+    assert_eq!(env.fake.count("count "), 0);
+    assert_eq!(env.fake.count("thumbnail"), 3);
+    assert_eq!(env.fake.count("media"), 0);
+    assert_eq!(env.fake.codecs.read.load(Ordering::Relaxed), 0);
+}
+
+#[gpui_kit::test]
 fn a_picture_gpui_cannot_decode_is_shown_from_windows_thumbnail(cx: &mut TestAppContext) {
     let _guard = testing::lock();
     let mut env = setup(cx);

@@ -111,6 +111,7 @@ pub(super) struct Flyout {
 pub(super) fn crumb_item(crumb: &CrumbView) -> Suggestion {
     let look = match crumb.drive {
         Some(kind) => Look::Drive(kind),
+        None if crumb.location.is_device() && crumb.location.is_root() => Look::Device,
         None if crumb.archive => Look::Archive,
         None => Look::Folder,
     };
@@ -141,6 +142,7 @@ impl AddressBar {
             .map(|root| {
                 let look = match root.kind {
                     RootKind::Drive(kind) => Look::Drive(kind),
+                    RootKind::Device => Look::Device,
                     RootKind::Known(id) => Look::Known(id),
                     RootKind::Recent => Look::Recent,
                     RootKind::Gallery => Look::Gallery,
@@ -200,6 +202,8 @@ impl AddressBar {
             Location::Place(Place::Recent) => Look::Recent,
             Location::Place(Place::Gallery) => Look::Gallery,
             Location::Place(Place::Plugin(place)) => Look::Plugin(icon_at(explorer, *place)),
+            Location::Device(_) if location.is_root() => Look::Device,
+            Location::Device(_) => Look::Folder,
             Location::Disk(_) | Location::Archive { .. } => {
                 if let Some(drive) = explorer::drive_at(&self.seen.drives, location) {
                     Look::Drive(drive.kind)

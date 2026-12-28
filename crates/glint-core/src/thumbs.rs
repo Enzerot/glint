@@ -17,6 +17,7 @@
 use crate::host::State;
 use crate::host::async_runtime::{JoinError, Sender, channel, spawn_blocking};
 use glint_model::grid::LARGEST_THUMB;
+use glint_model::paths::is_device;
 use std::collections::{BTreeMap, HashMap, HashSet, VecDeque};
 use std::num::NonZero;
 use std::path::Path;
@@ -162,6 +163,7 @@ impl Thumb {
 enum Phase {
     Lookup,
     Make,
+    Device,
     /// Only stet can draw it.
     Draw,
 }
@@ -317,6 +319,9 @@ struct Queue<R> {
     jobs: HashMap<Key, Job<R>>,
     lookups: VecDeque<Key>,
     makes: VecDeque<Key>,
+    /// One maker at a time talks to the camera. The others stay free for files on disk.
+    devices: VecDeque<Key>,
+    device_busy: bool,
     /// The prefetch lane: lookups, then makes, behind everything above.
     ahead_lookups: VecDeque<Key>,
     ahead_makes: VecDeque<Key>,
@@ -334,6 +339,8 @@ impl<R> Queue<R> {
             jobs: HashMap::new(),
             lookups: VecDeque::new(),
             makes: VecDeque::new(),
+            devices: VecDeque::new(),
+            device_busy: false,
             ahead_lookups: VecDeque::new(),
             ahead_makes: VecDeque::new(),
             draws: VecDeque::new(),
@@ -355,6 +362,7 @@ impl<R> Queue<R> {
                     match job.phase {
                         Phase::Lookup => self.lookups.push_back(key),
                         Phase::Make => self.makes.push_back(key),
+                        Phase::Device => self.devices.push_back(key),
                         Phase::Draw => self.draws.push_back(key),
                     }
                 }
@@ -364,18 +372,27 @@ impl<R> Queue<R> {
         }
         let size = key.size;
         let ahead = waiter.ahead;
-        if ahead {
+        let phase = if is_device(Path::new(&path)) {
+            if waiter.lane == "preview" {
+                self.devices.push_front(key.clone());
+            } else {
+                self.devices.push_back(key.clone());
+            }
+            Phase::Device
+        } else if ahead {
             self.ahead_lookups.push_back(key.clone());
+            Phase::Lookup
         } else {
             self.lookups.push_back(key.clone());
-        }
+            Phase::Lookup
+        };
         self.jobs.insert(
             key,
             Job {
                 path,
                 size,
                 cached_only,
-                phase: Phase::Lookup,
+                phase,
                 run: Run::Idle,
                 ahead,
                 waiters: vec![waiter],
@@ -395,6 +412,12 @@ impl<R> Queue<R> {
                 .pop_front()
                 .map(|key| (key, Phase::Lookup, false))
                 .or_else(|| {
+                    (makes && !self.device_busy)
+                        .then(|| self.devices.pop_front())
+                        .flatten()
+                        .map(|key| (key, Phase::Device, false))
+                })
+                .or_else(|| {
                     makes
                         .then(|| self.makes.pop_front())
                         .flatten()
@@ -412,6 +435,9 @@ impl<R> Queue<R> {
                 .get_mut(&key)
                 .filter(|job| job.run == Run::Idle && job.phase == phase && job.ahead == ahead)
             {
+                if phase == Phase::Device {
+                    self.device_busy = true;
+                }
                 job.run = if ahead && phase == Phase::Make {
                     self.ahead_making += 1;
                     Run::MakingAhead
@@ -460,6 +486,9 @@ impl<R> Queue<R> {
     fn finish(&mut self, key: &Key, outcome: Outcome) -> Option<(Arc<Thumb>, Vec<R>)> {
         let wanted = self.is_wanted(key);
         let job = self.jobs.get_mut(key)?;
+        if job.phase == Phase::Device {
+            self.device_busy = false;
+        }
         if std::mem::replace(&mut job.run, Run::Idle) == Run::MakingAhead {
             self.ahead_making = self.ahead_making.saturating_sub(1);
         }
@@ -730,7 +759,12 @@ fn work(shared: &Arc<Shared>, makes: bool, warms: bool) -> ! {
             }
         };
         settle(shared, &task.key, || {
-            win::outcome(Path::new(&task.path), task.size, task.phase == Phase::Lookup)
+            let path = Path::new(&task.path);
+            if task.phase == Phase::Device {
+                win::device(path, task.size)
+            } else {
+                win::outcome(path, task.size, task.phase == Phase::Lookup)
+            }
         });
     }
 }
@@ -795,14 +829,16 @@ async fn request(state: State<'_, Thumbs>, ask: Ask, ahead: bool) -> Result<Thum
         seq,
     } = ask;
     let key = Key::of(&path, size, modified, bytes);
+    let device = is_device(Path::new(&path));
+    let inside = !device && crate::archive::maybe_inside(&path);
     // A file in an archive: the thumbnail is made of a temp copy of it (extracted once, within a
     // budget); one that can't be extracted has none.
-    if ahead && crate::archive::maybe_inside(&path) {
+    if ahead && inside {
         return Ok(Thumb::none(false).answer(ThumbFrom::Cache));
     }
     // A file in an archive is drawn from a copy of it, unless it is shown by its type's icon; the check looks at the
     // disk, so it's made on a blocking thread, and only for a path whose names say it could be in one.
-    let path = if crate::archive::maybe_inside(&path) {
+    let path = if inside {
         let asked = path.clone();
         let copied = move || {
             let needs_none = icon::of_type::is_shown_by(Path::new(&asked));
@@ -825,6 +861,9 @@ async fn request(state: State<'_, Thumbs>, ask: Ask, ahead: bool) -> Result<Thum
         let mut queue = shared.lock();
         if let Some(thumb) = queue.memory.get(&key) {
             return Ok(thumb.answer(ThumbFrom::Memory));
+        }
+        if device && (ahead || cached_only) {
+            return Ok(Thumb::none(false).answer(ThumbFrom::Cache));
         }
         let (reply, answer) = channel(1);
         queue.want(

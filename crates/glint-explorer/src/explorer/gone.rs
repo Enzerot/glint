@@ -296,7 +296,7 @@ impl Explorer {
                     (has, has)
                 }
                 Location::Place(_) => (true, !change.back.paths.is_empty()),
-                Location::Archive { .. } => (false, false),
+                Location::Archive { .. } | Location::Device(_) => (false, false),
             };
             if has || tab.find.is_some() {
                 self.change_tab(id, has, &change, cx);

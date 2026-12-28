@@ -5,6 +5,7 @@
 //! Windows' file engine (or the copy queue where Settings say so). Files that another program has there without a path are
 //! written to disk first, and with no files at all, a picture or text on the clipboard becomes a new file.
 
+use super::actions_types::Request;
 use super::archive::{fetching, unstage};
 use super::archive_types::Promise;
 use super::model::Explorer;
@@ -19,7 +20,7 @@ use super::types::{ExplorerEvent, TabId};
 use super::undo_types::{UndoAction, UndoWhat};
 use glint_core::fsx::{Unreported, unreported};
 use glint_model::location::Location;
-use glint_model::paths::{base_name, into_text, is_folder_path, name_there};
+use glint_model::paths::{base_name, into_text, is_device, is_folder_path, name_there};
 use gpui_kit::{AppContext as _, AsyncApp, Context, Task, WeakEntity};
 use std::collections::HashSet;
 use std::path::{Path, PathBuf};
@@ -53,6 +54,23 @@ impl Explorer {
     #[must_use = "dropping the task stops waiting for it; `.detach()` it to let it run"]
     pub fn copy_to_clipboard(&mut self, paths: Vec<PathBuf>, mode: ClipboardMode, cx: &mut Context<Self>) -> Task<()> {
         if paths.is_empty() {
+            return Task::ready(());
+        }
+        if paths.iter().any(|path| is_device(path)) {
+            if mode == ClipboardMode::Copy
+                && let Some(tab) = self.active_tab()
+            {
+                let wanted: HashSet<_> = paths.iter().map(PathBuf::as_path).collect();
+                let paths: Vec<_> = tab
+                    .rows
+                    .iter()
+                    .filter(|e| !e.dir && is_device(&e.path) && wanted.contains(e.path.as_path()))
+                    .map(|e| e.path.clone())
+                    .collect();
+                if !paths.is_empty() {
+                    cx.emit(ExplorerEvent::Request(Request::ImportDevice { paths }));
+                }
+            }
             return Task::ready(());
         }
         if mode == ClipboardMode::Cut && self.closed_of(None) {
@@ -106,6 +124,9 @@ impl Explorer {
     /// [`ArchiveJob::ToClipboard`]. They are copies, so nothing shows as cut.
     #[must_use = "dropping the task stops waiting for it; `.detach()` it to let it run"]
     pub fn copied_staged(&mut self, staged: Vec<PathBuf>, cx: &mut Context<Self>) -> Task<()> {
+        if staged.iter().any(|path| is_device(path)) {
+            return Task::ready(());
+        }
         let count = staged.len();
         let setting = self.source.clipboard_set_files(staged, ClipboardMode::Copy);
         cx.spawn(async move |this, cx| {
@@ -238,6 +259,9 @@ impl Explorer {
                 ClipboardMode::Cut => JobKind::Move,
                 ClipboardMode::Copy => JobKind::Copy,
             };
+            if files.paths.iter().any(|path| is_device(path)) {
+                return;
+            }
             if any_in_place(&files.paths, &dest) {
                 return paste_files(&this, cx, files, dest, tab).await;
             }
@@ -381,6 +405,9 @@ pub(super) async fn link_into(
     dest: &Path,
     failing: impl FnOnce(usize) -> Failing,
 ) -> Vec<PathBuf> {
+    if is_device(dest) || sources.iter().any(|path| is_device(path)) {
+        return Vec::new();
+    }
     let count = sources.len();
     let Ok(linking) = this.update(cx, |this, _| this.source.paste_as_links(sources, dest.to_path_buf())) else {
         return Vec::new();
@@ -432,7 +459,7 @@ pub(super) async fn link_into(
 /// Whether files can be pasted into `dest`: any folder, but none of Glint's places (This PC, the Recycle Bin, Recent,
 /// the Gallery), which are named by text.
 fn pastes_into(dest: &Path) -> bool {
-    dest.to_str().is_none_or(is_folder_path)
+    !is_device(dest) && dest.to_str().is_none_or(is_folder_path)
 }
 
 /// What was cut has been pasted: it shows normal again, and the clipboard is emptied.

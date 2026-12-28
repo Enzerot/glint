@@ -87,7 +87,7 @@ impl Sidebar {
                     if m.shift && matches!(self.rows.get(ix), Some(Row::Place(place)) if place.is_file()) {
                         self.click_with_shift(ix, window, cx);
                     } else {
-                        self.activate(ix, window, cx);
+                        self.activate(ix, cx);
                     }
                     true
                 }

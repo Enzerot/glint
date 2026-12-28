@@ -5,7 +5,7 @@ use crate::components::menus::on_disk;
 use crate::components::seen_listing::SeenListing;
 use crate::explorer::{self, Rows, Selection, Tab};
 use glint_model::entries::{FileEntry, is_archived, is_recycled, older_first};
-use glint_model::paths::into_text;
+use glint_model::paths::{into_text, is_device};
 
 /// The deck shows this many items.
 const DECK: usize = 3;
@@ -96,6 +96,10 @@ pub struct Many {
 }
 
 impl Many {
+    pub(super) fn on_device(&self) -> bool {
+        self.deck.first().is_some_and(|entry| is_device(&entry.path))
+    }
+
     /// Whether they are in an archive. All a listing of one has is in it, so the first item tells.
     pub(super) fn in_archive(&self) -> bool {
         self.deck.first().is_some_and(is_archived)

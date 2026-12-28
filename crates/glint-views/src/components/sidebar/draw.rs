@@ -245,18 +245,6 @@ impl Sidebar {
                 self.draw_place(ix, p, &t, look, eject, cx)
             }
             Row::Group(group) => Self::draw_group(ix, group, &t, look, cx),
-            Row::Device(device) => {
-                let name = SharedString::from(device.name().to_owned());
-                let command = Command {
-                    id: "device",
-                    sign: IconName::Usb,
-                    label: name.clone(),
-                    name,
-                };
-                Self::draw_command(ix, command, &t, look, cx)
-                    .tooltip(tooltip_of(t!("Open in Glint"), ""))
-                    .into_any_element()
-            }
             Row::Folder(f) => self.draw_folder(ix, f, &t, look, cx),
             Row::Note { depth, reason } => Self::draw_note(ix, *depth, reason, look.slim, &t, cx),
             Row::Search(s) => Self::draw_search(ix, s, &t, look, cx),
@@ -627,6 +615,7 @@ impl Sidebar {
                 };
                 (mark, tone)
             }
+            Glyph::Device => return crate::components::places::device_glyph(across, cx),
             Glyph::Cloud => (Emblem::Cloud, theme::place_tone(Tone::Drive, cx)),
             Glyph::RecycleBin => (Emblem::RecycleBin, theme::place_tone(Tone::RecycleBin, cx)),
         };

@@ -14,6 +14,7 @@ use glint_core::{postscript, psd, shell};
 use glint_model::entries::FileEntry;
 use glint_model::file_types::{is_codec_picture, is_photoshop, is_postscript};
 use glint_model::num::{nearest_f32, saturating_i32, saturating_u32, usize_from_u64};
+use glint_model::paths::is_device;
 use gpui_kit::{
     BackgroundExecutor, DevicePixels, ImageFormat, ParsedSvg, Pixels, RenderImage, Size, SvgRenderer, SvgSize, px, size,
 };
@@ -53,6 +54,7 @@ pub(crate) struct Permits {
     any: Lane,
     /// Windows' codecs take seconds for a RAW file, so they have one at most of the two.
     codec: Lane,
+    device: Lane,
     /// To ask those codecs for a picture's size, which takes little memory but can't be stopped either. It has permits of
     /// its own, as the thumbnail isn't shown before the size is known.
     size: Lane,
@@ -63,6 +65,7 @@ impl Default for Permits {
         Self {
             any: Lane::of(AT_ONCE),
             codec: Lane::of(1),
+            device: Lane::of(1),
             size: Lane::of(AT_ONCE),
         }
     }
@@ -164,6 +167,8 @@ pub(crate) enum NoPicture {
     /// Its file is bigger than [`MAX_BYTES`].
     #[error("the file is too big to be read for its picture")]
     TooBig,
+    #[error("the device gave no thumbnail")]
+    NoThumbnail,
     /// It is a Photoshop document that was saved without the picture its layers make.
     #[error("the document was saved without its flattened picture")]
     NotFlattened,
@@ -215,6 +220,9 @@ pub(crate) async fn open(
     background: &BackgroundExecutor,
     all: bool,
 ) -> Result<Whole, NoPicture> {
+    if is_device(path) {
+        return device_picture(entry, permits, sources, renderer, background).await;
+    }
     let is_photoshop = is_photoshop(entry);
     let is_theirs = is_codec_picture(entry) && {
         let (path, ext) = (path.to_path_buf(), entry.ext().to_string());
@@ -266,14 +274,7 @@ pub(crate) async fn open(
             size(&path).ok()
         })
     };
-    let thumbnail = match (sources.thumbnail)(path, entry.modified, entry.size).await {
-        Ok(answer) => {
-            background
-                .spawn(async move { core_bridge::picture(answer.pixels.as_deref()?) })
-                .await
-        }
-        Err(_) => None,
-    };
+    let thumbnail = thumbnail(path, entry, sources, background).await;
     let small = thumbnail.as_deref().map(pixels_of);
     let has_more = |own: &(u32, u32)| small.is_some_and(|small| nearest_f32(own.0) > small.width);
     let own = own.await.filter(has_more);
@@ -291,6 +292,63 @@ pub(crate) async fn open(
             image,
             own: own.filter(|_| stands_for_it),
         },
+        permit: None,
+    })
+}
+
+async fn thumbnail(
+    path: &Path,
+    entry: &FileEntry,
+    sources: &Sources,
+    background: &BackgroundExecutor,
+) -> Option<Arc<RenderImage>> {
+    let answer = (sources.thumbnail)(path, entry.modified, entry.size).await.ok()?;
+    background
+        .spawn(async move { core_bridge::picture(answer.pixels.as_deref()?) })
+        .await
+}
+
+/// Only a photo that stays selected is read whole. RAW files and movies stay on the device.
+///
+/// # Errors
+/// When neither the photo nor its shell thumbnail can be read.
+async fn device_picture(
+    entry: &FileEntry,
+    permits: &Permits,
+    sources: &Sources,
+    renderer: SvgRenderer,
+    background: &BackgroundExecutor,
+) -> Result<Whole, NoPicture> {
+    background.timer(PASSED_BY).await;
+    let raster = matches!(
+        entry.ext(),
+        "jpg" | "jpeg" | "jpe" | "jfif" | "png" | "webp" | "bmp" | "tif" | "tiff"
+    );
+    let why = if raster && entry.size <= MAX_BYTES {
+        let device = permits.device.take().await;
+        let permit = permits.take().await;
+        let (read, path, ext) = (sources.device_bytes.clone(), entry.path.clone(), entry.ext().to_owned());
+        let result = while_waited_for(background, move |waited_for| {
+            let bytes = read(&path, usize_from_u64(MAX_BYTES))?;
+            drop(device);
+            if !waited_for() {
+                return Err(NoPicture::Unknown);
+            }
+            Whole::of(bytes, &ext, renderer, permit).ok_or(NoPicture::Unknown)
+        })
+        .await;
+        match result {
+            Ok(whole) => return Ok(whole),
+            Err(why) => why,
+        }
+    } else if raster {
+        NoPicture::TooBig
+    } else {
+        NoPicture::NoThumbnail
+    };
+    let image = thumbnail(&entry.path, entry, sources, background).await.ok_or(why)?;
+    Ok(Whole {
+        made_of: MadeOf::Thumbnail { image, own: None },
         permit: None,
     })
 }

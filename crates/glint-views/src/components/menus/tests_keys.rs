@@ -56,6 +56,7 @@ fn task_key(task: &Task) -> String {
     let key = match task {
         Task::Navigate(_) => "task:navigate",
         Task::OpenInNewTabs(_) => "task:open-in-new-tabs",
+        Task::ImportDevice { .. } => "task:import-device",
         Task::OpenInOtherPane { .. } => "task:open-in-other-pane",
         Task::OpenSideBySide { .. } => "task:open-side-by-side",
         Task::CopyText { .. } => "task:copy-text",

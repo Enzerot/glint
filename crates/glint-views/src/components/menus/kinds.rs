@@ -4,7 +4,7 @@
 //! them.
 
 use glint_model::entries::{FileEntry, is_archived, is_closed, is_online_only, is_recycled};
-use glint_model::paths::share_root;
+use glint_model::paths::{is_device, share_root};
 use std::path::Path;
 
 /// Pictures, by their extensions.
@@ -26,7 +26,7 @@ fn has(list: &[&str], ext: &str) -> bool {
 /// On disk, where Windows' own tools can reach it: not in an archive, the Recycle Bin or a closed folder.
 #[must_use]
 pub fn on_disk(e: &FileEntry) -> bool {
-    !is_archived(e) && !is_recycled(e) && !is_closed(e)
+    !is_device(&e.path) && !is_archived(e) && !is_recycled(e) && !is_closed(e)
 }
 
 /// A path that starts with a drive letter, a colon and a backslash.

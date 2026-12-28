@@ -15,7 +15,7 @@ use super::open::open_with;
 use super::tab::Tab;
 use super::types::{ExplorerEvent, NavOptions, TabId};
 use glint_model::location::Location;
-use glint_model::paths::into_text;
+use glint_model::paths::{into_text, is_device};
 use gpui_kit::{AsyncApp, Context, Task, WeakEntity};
 use std::collections::HashMap;
 use std::fmt::Display;
@@ -48,6 +48,9 @@ impl Explorer {
     /// app picker`. (A file in an archive goes through [`Explorer::open_archived_with`].)
     #[must_use = "dropping the task stops waiting for it; `.detach()` it to let it run"]
     pub fn open_on_disk(&mut self, path: &Path, how: &OpenHow, cx: &mut Context<Self>) -> Task<()> {
+        if is_device(path) {
+            return Task::ready(());
+        }
         let failure = match how {
             OpenHow::Default => {
                 let opening = self.open_file(path, None, cx);
@@ -104,6 +107,9 @@ impl Explorer {
     /// `Couldn't open File Explorer`.
     #[must_use = "dropping the task stops waiting for it; `.detach()` it to let it run"]
     pub fn reveal_in_file_explorer(&mut self, paths: Vec<PathBuf>, cx: &mut Context<Self>) -> Task<()> {
+        if paths.iter().any(|path| is_device(path)) {
+            return Task::ready(());
+        }
         let showing = self.source.reveal(paths);
         cx.spawn(async move |this, cx| {
             if let Err(error) = showing.await {
@@ -135,6 +141,9 @@ impl Explorer {
     /// ([`ExplorerEvent::BatchRename`]). Archives, closed folders, the Recycle Bin and a server's list of shares say they
     /// can't be changed.
     pub fn batch_rename_folder(&mut self, cx: &mut Context<Self>) {
+        if self.current_location().is_device() {
+            return;
+        }
         let id = self.active_tab_id();
         if self.archive_of(Some(id)).is_some() {
             Self::read_only_notice(cx);
@@ -164,6 +173,9 @@ impl Explorer {
     /// "Set as desktop background". Says [`ActionNotice::WallpaperSet`] or why not.
     #[must_use = "dropping the task stops waiting for it; `.detach()` it to let it run"]
     pub fn set_wallpaper(&mut self, path: &Path, cx: &mut Context<Self>) -> Task<()> {
+        if is_device(path) {
+            return Task::ready(());
+        }
         let setting = self.source.set_wallpaper(path);
         // The path is only shown.
         let path = into_text(path);
@@ -184,6 +196,9 @@ impl Explorer {
     /// and the active tab is read again.
     #[must_use = "dropping the task stops waiting for it; `.detach()` it to let it run"]
     pub fn rotate_pictures(&mut self, paths: Vec<PathBuf>, turn: QuarterTurn, cx: &mut Context<Self>) -> Task<()> {
+        if paths.iter().any(|path| is_device(path)) {
+            return Task::ready(());
+        }
         let tab = self.active_tab_id();
         let source = self.source.clone();
         cx.spawn(async move |this, cx| {
@@ -210,6 +225,9 @@ impl Explorer {
     /// files. Says [`ActionNotice::CloudPinned`] or why not, and reads the active tab again.
     #[must_use = "dropping the task stops waiting for it; `.detach()` it to let it run"]
     pub fn cloud_pin(&mut self, paths: Vec<PathBuf>, state: PinState, cx: &mut Context<Self>) -> Task<()> {
+        if paths.iter().any(|path| is_device(path)) {
+            return Task::ready(());
+        }
         let tab = self.active_tab_id();
         let pinning = self.source.set_cloud_pin(paths.clone(), state);
         // The paths are only shown.

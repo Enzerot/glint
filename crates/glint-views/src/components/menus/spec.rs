@@ -499,6 +499,8 @@ pub enum Task {
     Navigate(Location),
     /// Opens each in a new tab.
     OpenInNewTabs(Vec<Location>),
+    /// Imports files from a portable device into a local folder.
+    ImportDevice { paths: Arc<[PathBuf]> },
     /// Opens a folder in the other pane than the one the menu is for, of those on screen.
     OpenInOtherPane { path: Location, from: usize },
     /// Tiles the folders beside the pane the menu is for, in the same tab.

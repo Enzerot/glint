@@ -94,7 +94,7 @@ pub struct Facts {
     pub whole_archive: Option<PathBuf>,
     /// In the list of the folders a server shares, which it alone changes: the server.
     pub server: Option<String>,
-    /// How many items are selected.
+    /// How many items are selected. On a portable device, counts only files available for import.
     pub selected: usize,
     /// The two files Ctrl+M would compare.
     pub pair: Option<Pair>,
@@ -138,6 +138,7 @@ impl Facts {
             return Facts::none();
         };
         let archive = tab.archive();
+        let device = tab.location.is_device();
         let bin = tab.is_recycle_bin() && tab.find.is_none();
         let closed = tab.is_closed();
         let server = tab.server().filter(|_| tab.find.is_none() && !closed);
@@ -151,12 +152,12 @@ impl Facts {
             },
             folder: FolderFacts {
                 in_folder: tab.location.is_folder_path(),
-                can_flat: explorer.can_flatten(tab.id),
+                can_flat: !device && explorer.can_flatten(tab.id),
                 has_folders: has_folders(tab),
             },
             view: cover.is_none().then_some(tab.view),
             access: Access {
-                read_only: archive.is_some() || closed || bin || server.is_some(),
+                read_only: archive.is_some() || closed || bin || server.is_some() || device,
                 closed,
                 bin,
             },
@@ -165,8 +166,16 @@ impl Facts {
                 .filter(|a| tab.location.same(&a.path) && a.path.same(&Location::from_path(&a.outer)))
                 .map(|a| a.outer.clone()),
             server: server.map(str::to_owned),
-            selected: tab.selection.len(),
-            pair: compare_pair(explorer),
+            selected: if device && !tab.selection.is_empty() {
+                tab.rows
+                    .chosen(&tab.selection)
+                    .into_iter()
+                    .filter(|entry| !entry.dir)
+                    .count()
+            } else {
+                tab.selection.len()
+            },
+            pair: if device { None } else { compare_pair(explorer) },
             panes: Panes {
                 dual: explorer.is_dual(),
                 compare: explorer.compared_panes().is_some(),
@@ -207,7 +216,7 @@ impl Facts {
     /// The views can be chosen here.
     #[must_use]
     pub fn can_view(&self) -> bool {
-        self.folder.in_folder || self.shows.find || self.access.bin
+        self.folder.in_folder || self.shows.find || self.access.bin || self.location.is_device()
     }
 
     /// Whether `path`, a copied one, leads out of the folder on screen. One of an item in this folder doesn't: it was

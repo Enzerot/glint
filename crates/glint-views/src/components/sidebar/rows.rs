@@ -31,6 +31,7 @@ pub(super) enum Glyph {
     /// A pinned file: the picture a list has for it.
     File,
     Drive(DriveKind),
+    Device,
     Cloud,
     RecycleBin,
     /// A plugin's page, by the icon it has.
@@ -288,7 +289,6 @@ pub(super) enum Row {
         first: bool,
     },
     Place(Place),
-    Device(glint_win::shell::devices::PortableDevice),
     /// A pinned group of folders.
     Group(Group),
     Folder(Folder),
@@ -362,7 +362,6 @@ impl Row {
             // It may be a place of the sidebar's too.
             Row::Place(p) if p.added == Some(Added::Offered) => format!("o:{}", p.location.map_key()),
             Row::Place(p) => format!("p:{}", p.location.map_key()),
-            Row::Device(device) => format!("device:{}", device.name()),
             Row::Group(group) => format!("g:{}", group.id),
             Row::Folder(f) => format!("f:{}", f.location.map_key()),
             Row::Note { depth, .. } => format!("n:{depth}"),
@@ -418,7 +417,9 @@ impl Row {
             Glyph::RecycleBin => Some(SidebarPart::RecycleBin),
             Glyph::Plugin(_) => place.location.plugin_place().map(SidebarPart::Plugin),
             // glint-core names a drive's root as text.
-            Glyph::Drive(_) | Glyph::Cloud => Some(SidebarPart::Drive(place.location.text().into_owned())),
+            Glyph::Drive(_) | Glyph::Device | Glyph::Cloud => {
+                Some(SidebarPart::Drive(place.location.text().into_owned()))
+            }
             Glyph::Folder | Glyph::File => None,
         }
     }
@@ -535,6 +536,9 @@ pub(super) fn count_key(search: &SavedSearch) -> String {
 
 /// A place the folder tree can open: a folder on a drive or a share, not in an archive (`opens`).
 pub(super) fn opens(place: &Location) -> bool {
+    if place.is_device() {
+        return true;
+    }
     let Location::Disk(path) = place else {
         return false;
     };
@@ -936,7 +940,9 @@ fn push_this_pc(rows: &mut Vec<Row>, i: &Inputs) {
         push_drive(rows, i, d);
     }
     if i.offer.is_none() {
-        rows.extend(i.devices.iter().cloned().map(Row::Device));
+        for device in i.devices {
+            push_device(rows, i, device);
+        }
     }
     for cloud in i.clouds {
         push_cloud(rows, i, cloud);
@@ -989,6 +995,30 @@ fn push_drive(rows: &mut Vec<Row>, i: &Inputs, d: &Drive) {
         tree,
         capacity: (d.total != 0).then_some((d.total, d.free)),
         eject: is_ejectable(d.kind).then_some(name),
+        added: None,
+        gutter: i.folder_tree,
+        tile: false,
+    }));
+    if tree.is_some() {
+        push_kids(rows, i, &place, 0);
+    }
+}
+
+fn push_device(rows: &mut Vec<Row>, i: &Inputs, device: &glint_win::shell::devices::PortableDevice) {
+    let place = Location::device_root(device.name(), device.id());
+    if !i.shows(&SidebarPart::Drive(place.text().into_owned())) {
+        return;
+    }
+    let tree = i.tree_of(&place);
+    rows.push(Row::Place(Place {
+        glyph: Glyph::Device,
+        label: Label::Plain(device.name().to_owned().into()),
+        location: place.clone(),
+        active: i.here(&place),
+        detail: SharedString::default(),
+        tree,
+        capacity: None,
+        eject: None,
         added: None,
         gutter: i.folder_tree,
         tile: false,
@@ -1290,7 +1320,7 @@ fn push_kids(rows: &mut Vec<Row>, i: &Inputs, place: &Location, depth: usize) {
         }),
         Some(Kids::Listed(list)) => {
             for kid in list {
-                let child = place.join(&kid.name);
+                let child = kid.device.as_deref().cloned().unwrap_or_else(|| place.join(&kid.name));
                 let child_path = child.text();
                 rows.push(Row::Folder(Folder {
                     location: child.clone(),
@@ -1339,6 +1369,7 @@ mod tests {
     struct World {
         known: Vec<KnownFolder>,
         drives: Vec<Drive>,
+        devices: Vec<glint_win::shell::devices::PortableDevice>,
         clouds: Vec<CloudDrive>,
         pinned: Vec<String>,
         files: Vec<Location>,
@@ -1369,6 +1400,7 @@ mod tests {
                     known(KnownId::Home, "C:\\Users\\me"),
                     known(KnownId::Documents, "C:\\Users\\me\\Documents"),
                 ],
+                devices: Vec::new(),
                 drives: vec![
                     drive("C:\\", "", DriveKind::Fixed, 1000, 100),
                     drive("E:\\", "Photos", DriveKind::Removable, 0, 0),
@@ -1415,7 +1447,7 @@ mod tests {
                 location: &Location::parse(path),
                 known: &self.known,
                 drives: &self.drives,
-                devices: &[],
+                devices: &self.devices,
                 clouds: &self.clouds,
                 pinned: &pinned,
                 files: &self.files,
@@ -1453,7 +1485,6 @@ mod tests {
                 Row::Folder(f) => format!("{}> {}", " ".repeat(f.depth), f.name),
                 Row::Note { reason, .. } => format!("! {reason}"),
                 Row::Search(s) => format!("? {}", s.query),
-                Row::Device(device) => device.name().to_owned(),
                 Row::Label(l) => format!("~ {}", l.name),
                 Row::Tag(t) => format!("# {}", t.name),
                 Row::Workspaces => "Workspaces".to_string(),
@@ -2312,6 +2343,40 @@ mod tests {
     }
 
     #[test]
+    fn a_device_is_a_drive_row_with_a_read_only_tree_and_stable_child_addresses() {
+        use crate::components::sidebar::drop::target_of;
+        let mut world = World::new();
+        let device = glint_win::shell::devices::PortableDevice::fake("Camera");
+        let root = Location::device_root(device.name(), device.id());
+        world.devices.push(device);
+        let card = root.join_device_item("Card", Some(33));
+        let path = root.text();
+        world.tree.set_open(&path, true);
+        let id = world.tree.begin_read(&path);
+        world.tree.finish_read(
+            &path,
+            id,
+            Ok(vec![Subfolder {
+                name: "Card".into(),
+                device: Some(Box::new(card.clone())),
+                children: None,
+            }]),
+        );
+        let rows = world.rows(&card.text(), true);
+        let pos = rows.iter().position(|r| r.target() == Some(&root)).unwrap();
+        let Row::Place(device) = &rows[pos] else { panic!() };
+        assert_eq!(device.glyph, Glyph::Device);
+        assert!(device.gutter && device.tree.is_some_and(|tree| tree.open));
+        assert!(device.capacity.is_none() && device.eject.is_none());
+        assert!(target_of(&rows[pos]).is_none());
+        assert!(target_of(&rows[pos + 1]).is_none());
+        assert_eq!(rows[pos + 1].target(), Some(&card));
+        assert!(matches!(&rows[pos + 1], Row::Folder(f) if f.active && f.parent == root));
+        world.hidden.push(path.into_owned());
+        assert!(!world.rows("", true).iter().any(|r| r.target() == Some(&root)));
+    }
+
+    #[test]
     fn drives_carry_their_space_and_only_removable_ones_eject_and_wsl_has_no_tree() {
         let world = World::new();
         let rows = world.rows("", true);
@@ -2346,10 +2411,12 @@ mod tests {
             read,
             Ok(vec![
                 Subfolder {
+                    device: None,
                     name: "Documents".into(),
                     children: Some(true),
                 },
                 Subfolder {
+                    device: None,
                     name: "Music".into(),
                     children: Some(false),
                 },
@@ -2361,6 +2428,7 @@ mod tests {
             "C:\\Users\\me\\Documents",
             read,
             Ok(vec![Subfolder {
+                device: None,
                 name: "Reports".into(),
                 children: None,
             }]),
@@ -2462,6 +2530,7 @@ mod tests {
             "C:\\Users\\me",
             read,
             Ok(vec![Subfolder {
+                device: None,
                 name: "Music".into(),
                 children: None,
             }]),
@@ -2673,6 +2742,7 @@ mod tests {
             "C:\\Users\\me",
             read,
             Ok(vec![Subfolder {
+                device: None,
                 name: "Empty".into(),
                 children: Some(false),
             }]),

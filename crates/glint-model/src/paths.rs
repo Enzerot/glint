@@ -29,6 +29,15 @@ pub const MAX_NAME_UNITS: usize = 255;
 /// The "This PC" view (drives and known folders) has no real path.
 pub const THIS_PC: &str = "";
 
+/// A portable device's virtual address, including objects with archive-like names.
+#[must_use]
+pub fn is_device(path: &Path) -> bool {
+    path.as_os_str()
+        .as_encoded_bytes()
+        .first_chunk::<5>()
+        .is_some_and(|prefix| prefix.eq_ignore_ascii_case(b"wpd:\\") || prefix.eq_ignore_ascii_case(b"wpd:/"))
+}
+
 /// The Recycle Bin, by File Explorer's name for it: a place, not a folder, whose items each have a path
 /// of their own (recycle.rs).
 pub const RECYCLE_BIN: &str = "shell:RecycleBinFolder";
@@ -252,7 +261,7 @@ pub fn shadow_name(path: &str) -> String {
 /// page: what's in it has its path, for other tools too.
 #[must_use]
 pub fn is_folder_path(path: &str) -> bool {
-    path != THIS_PC && !is_place(path)
+    path != THIS_PC && !is_place(path) && !is_device(Path::new(path))
 }
 
 /// The Recycle Bin, Recent, the Gallery or a plugin's page: a place that This PC is above.
@@ -272,7 +281,7 @@ pub(crate) fn trim_separators(path: &str) -> &str {
 /// In an archive (or the archive itself), by its names: read-only, and not on disk for other tools.
 #[must_use]
 pub fn in_archive_path(path: &str) -> bool {
-    crate::archives::archive_in_path(path)
+    !is_device(Path::new(path)) && crate::archives::archive_in_path(path)
 }
 
 /// `X:` with one ASCII letter.
@@ -284,6 +293,9 @@ fn is_bare_drive(path: &str) -> bool {
 /// "C:\", "C:", "\\server\share", "\\server" (its shares) and "/" are roots, and so are the Recycle Bin,
 /// Recent, the Gallery and the pages of plugins (This PC is above them).
 pub fn is_root(path: &str) -> bool {
+    if is_device(Path::new(path)) {
+        return !trim_separators(path.get(5..).unwrap_or("")).contains(is_separator);
+    }
     // C:, C:\ or C:/
     let drive = path.strip_suffix(is_separator).unwrap_or(path);
     if is_bare_drive(drive) {

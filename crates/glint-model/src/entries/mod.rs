@@ -245,14 +245,14 @@ pub struct InArchive {
 /// An archive file (on disk or in another archive) Enter opens like a folder: a zip, a 7z...
 #[must_use]
 pub fn is_archive_file(e: &FileEntry) -> bool {
-    !e.dir && is_browsed_ext(e.ext())
+    !e.dir && is_browsed_ext(e.ext()) && !crate::paths::is_device(&e.path)
 }
 
 /// A file that's an archive by another name (a .docx, a .jar...): Enter opens it in its app, "Open as archive"
 /// looks inside.
 #[must_use]
 pub fn is_browsable(e: &FileEntry) -> bool {
-    !e.dir && is_on_request_ext(e.ext())
+    !e.dir && is_on_request_ext(e.ext()) && !crate::paths::is_device(&e.path)
 }
 
 /// Something inside an archive: read-only, and extracted to be opened or copied.

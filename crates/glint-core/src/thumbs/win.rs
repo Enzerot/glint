@@ -140,6 +140,20 @@ fn cached(path: &Path, size: u32) -> Result<Pixels, Failed> {
     FIRST.alone(|| from_shell(path, size, true))
 }
 
+pub(super) fn device(path: &Path, size: u32) -> Outcome {
+    let started = Instant::now();
+    let pixels = crate::portable_device::item(path)
+        .and_then(|item| item.thumbnail(u16::try_from(size).unwrap_or(2048)))
+        .ok();
+    match finish(pixels, false) {
+        Ok(pixels) => Outcome::Found {
+            pixels,
+            ms: nearest_f32(started.elapsed().as_secs_f64() * 1000.0),
+        },
+        Err(_) => Outcome::Nothing { lasting: false },
+    }
+}
+
 pub(crate) fn outcome(path: &Path, size: u32, lookup: bool) -> Outcome {
     // A program or a shortcut is shown by its icon, which isn't in Windows' cache. Windows is only asked about a
     // shortcut that has none, for a picture of the file it leads to.

@@ -295,6 +295,7 @@ impl AnyPreviewer {
             Body::OnlineOnly => plain(Plain::OnlineOnly, cx).into(),
             Body::Closed => plain(Plain::Closed, cx).into(),
             Body::InArchive => plain(Plain::InArchive, cx).into(),
+            Body::Unavailable => plain(Plain::Unavailable, cx).into(),
             Body::Locked => cx.new(|cx| LockedCard::new(entry, window, cx)).into(),
             Body::Archive => cx.new(|cx| ArchiveCard::new(entry.clone(), cx)).into(),
             Body::Picture => cx

@@ -147,6 +147,8 @@ fn path_views(explorer: &Explorer, location: &Location, is_archive: impl Fn(&Loc
                 } else {
                     crumb.name
                 }
+            } else if crumb.location.is_device() {
+                crumb.name
             } else if page {
                 explorer.tab_name(&crumb.location)
             } else if place {

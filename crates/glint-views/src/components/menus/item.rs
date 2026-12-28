@@ -29,7 +29,7 @@ use glint_model::entries::{
     is_cloud_file, is_recycled, older_first,
 };
 use glint_model::location::Location;
-use glint_model::paths::{into_text, same_path};
+use glint_model::paths::{into_text, is_device, same_path};
 use std::cell::OnceCell;
 use std::path::PathBuf;
 use std::sync::Arc;
@@ -268,6 +268,9 @@ pub fn item_menu(targets: &[FileEntry], c: &ItemCtx) -> Vec<Node> {
     if targets.is_empty() {
         return Vec::new();
     }
+    if targets.iter().any(|e| is_device(&e.path)) {
+        return device_menu(targets);
+    }
     if targets.iter().any(is_recycled) {
         return visible_items(recycled_menu(targets).into_iter().flatten().collect());
     }
@@ -302,6 +305,44 @@ pub fn item_menu(targets: &[FileEntry], c: &ItemCtx) -> Vec<Node> {
 
     f.end_rows(&mut m);
     visible_items(m.into_iter().flatten().collect())
+}
+
+fn device_menu(targets: &[FileEntry]) -> Vec<Node> {
+    let files: Arc<[PathBuf]> = targets
+        .iter()
+        .filter(|e| !e.dir && is_device(&e.path))
+        .map(|e| e.path.clone())
+        .collect();
+    let mut rows = Vec::new();
+    if files.is_empty() {
+        if let [folder] = targets {
+            rows.push(
+                Entry::task(
+                    t!("Open"),
+                    IconName::FolderOpen,
+                    Task::Navigate(Location::from_path(&folder.path)),
+                )
+                .hint_of(Command::Open)
+                .node(),
+            );
+        }
+        let label = if targets.len() == 1 {
+            t!("Open in new tab")
+        } else {
+            t!("Open in new tabs")
+        };
+        rows.push(Entry::command(label, IconName::SquarePlus, Command::OpenInNewTab).node());
+    } else {
+        if targets.len() == 1 {
+            rows.push(Entry::command(t!("Quick Look"), IconName::Eye, Command::QuickLook).node());
+        }
+        rows.push(
+            Entry::task(t!("Import…"), IconName::Download, Task::ImportDevice { paths: files })
+                .hint_of(Command::Copy)
+                .node(),
+        );
+    }
+    rows
 }
 
 /// The row a marks file's menu is given after the rows it leads with: Import marks… from that file.

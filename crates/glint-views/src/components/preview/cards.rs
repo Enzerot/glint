@@ -16,6 +16,7 @@ use crate::{t, theme};
 use glint_model::entries::{FileEntry, attr};
 use glint_model::format::format_size;
 use glint_model::location::Location;
+use glint_model::paths::is_device;
 use glint_model::store::ViewMode;
 use gpui_kit::{Subscription, Task, canvas};
 use std::cell::Cell;
@@ -30,6 +31,7 @@ pub enum Plain {
     Closed,
     /// In an archive, and of a type only Windows' own previewers show.
     InArchive,
+    Unavailable,
 }
 
 /// A [`Plain`] card for one file.
@@ -86,6 +88,7 @@ impl Render for PlainCard {
                 t!("Windows' previewers can't look inside an archive. Open the file to see it."),
                 cx,
             ),
+            Plain::Unavailable => no_preview(&self.entry, t!("There is no preview for this type of file."), cx),
         }
     }
 }
@@ -247,7 +250,9 @@ impl FolderCard {
             inside,
             _sizes: sizes,
         };
-        card.count(cx);
+        if !is_device(&card.entry.path) {
+            card.count(cx);
+        }
         card.look_inside(cx);
         card
     }
@@ -339,7 +344,7 @@ impl FolderCard {
 
 impl Previewer for FolderCard {
     fn is_ready(&self, cx: &App) -> bool {
-        self.counts.is_some() && self.is_listed(cx)
+        is_device(&self.entry.path) || (self.counts.is_some() && self.is_listed(cx))
     }
 
     fn page(&mut self, page: Page, cx: &mut Context<Self>) -> bool {

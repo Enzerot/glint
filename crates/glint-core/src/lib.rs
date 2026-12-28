@@ -44,6 +44,7 @@ pub mod openers;
 mod ordinary;
 pub mod plugins;
 pub mod portable;
+pub mod portable_device;
 pub mod postscript;
 pub mod proc;
 #[cfg(test)]

@@ -114,7 +114,7 @@ pub(super) fn target_of(row: &Row) -> Option<Target> {
     match place {
         Location::Place(Place::RecycleBin) => Some(Target::Bin),
         Location::Disk(folder) => Some(Target::Folder(folder.clone())),
-        Location::Place(_) | Location::Archive { .. } => None,
+        Location::Place(_) | Location::Archive { .. } | Location::Device(_) => None,
     }
 }
 

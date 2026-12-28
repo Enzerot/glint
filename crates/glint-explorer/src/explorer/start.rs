@@ -297,7 +297,7 @@ impl Explorer {
             .filter_map(|id| self.tabs.get(&id))
             .filter_map(|t| match &t.location {
                 Location::Disk(path) => Some(into_text(path)),
-                Location::Archive { .. } | Location::Place(_) => None,
+                Location::Archive { .. } | Location::Device(_) | Location::Place(_) => None,
             })
             .collect();
         let key = paths.join("\n");
@@ -385,7 +385,7 @@ async fn open_tab_walk(
             }
             at = at.parent();
         }
-        if location.is_folder_path() {
+        if location.is_folder_path() || location.is_device() {
             // Nothing of its drive is there. Back leads to it once that is plugged in, as when it goes while Glint runs.
             this.update(cx, |this, cx| {
                 this.update_tab(id, |tab| {

@@ -274,6 +274,7 @@ fn toggle_rows(f: &Facts) -> Vec<Node> {
         ),
     ];
     rows.into_iter()
+        .filter(|(_, pick, _, _)| !f.location.is_device() || matches!(pick, Pick::Preview | Pick::Dual))
         // The flat view is for a folder (and the way back out of it).
         .filter(|(_, pick, _, _)| *pick != Pick::Flat || f.shows.flat || f.folder.can_flat)
         .map(|(label, pick, action, on)| {

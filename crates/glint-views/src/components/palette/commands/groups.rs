@@ -318,7 +318,7 @@ pub(super) fn toggles_and_navigation(inputs: &Inputs, in_folder: bool, push: &mu
         Command::action("forward", t!("Forward"), forward_icon(), || Box::new(actions::Forward)),
     );
     push(
-        in_folder,
+        in_folder || inputs.path.is_device(),
         Command::action("up", t!("Up one folder"), I::ArrowUp, || Box::new(actions::Up)),
     );
     push(
@@ -583,6 +583,15 @@ pub(super) fn file_commands(
     push: &mut impl FnMut(bool, Command),
 ) {
     use IconName as I;
+    if inputs.path.is_device() {
+        push(
+            inputs.chosen_entries.iter().any(|e| !e.dir),
+            Command::action("import-device", t!("Import…"), I::Download, || {
+                Box::new(actions::Copy)
+            }),
+        );
+        return;
+    }
     for command in share_and_files(inputs, place) {
         push(true, command);
     }
@@ -824,7 +833,9 @@ pub(super) fn edit_commands(inputs: &Inputs, place: &Place, push: &mut impl FnMu
         ),
     );
     select_commands(inputs, push);
-    selection_commands(inputs, place, makes, push);
+    if !inputs.path.is_device() {
+        selection_commands(inputs, place, makes, push);
+    }
     push(
         makes,
         Command::action("new-folder", t!("New folder"), I::FolderPlus, || {
@@ -892,7 +903,10 @@ fn basket_rows(inputs: &Inputs, writable: bool, place: &Place, push: &mut impl F
         }),
     );
     add.shortcut = keys_of(&actions::AddToBasket);
-    push(inputs.selection.chosen && !inputs.listing.in_archive, add);
+    push(
+        inputs.selection.chosen && !inputs.path.is_device() && !inputs.listing.in_archive,
+        add,
+    );
     // Its drawer calls these "Zip" or "Move here". Here they stand among the selection's own commands, so each says that
     // it is the basket's.
     let holds = inputs.basket > 0;
@@ -982,7 +996,7 @@ pub(super) fn basket_and_properties(
     }
     push(
         // A server has none, nor a place such as Recent, but what they list does.
-        writable || inputs.selection.chosen && !place.bin && !inputs.listing.in_archive,
+        writable || inputs.selection.chosen && !inputs.path.is_device() && !place.bin && !inputs.listing.in_archive,
         Command::action("properties", t!("Properties"), I::Info, || {
             Box::new(actions::Properties)
         }),

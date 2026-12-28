@@ -23,7 +23,7 @@ use super::types::{ExplorerEvent, Handoff, NavOptions, TabId};
 use super::undo_types::{UndoAction, UndoWhat};
 use glint_model::entries::{FileEntry, is_archived, is_closed};
 use glint_model::location::Location;
-use glint_model::paths::{base_name, into_text, parent_path, same_path, server_alone};
+use glint_model::paths::{base_name, into_text, is_device, parent_path, same_path, server_alone};
 use glint_win::security::secret::Secret;
 use gpui_kit::{AsyncApp, Context, Task, WeakEntity};
 use std::collections::HashMap;
@@ -272,6 +272,9 @@ pub(super) async fn extracting(
     paths: Vec<String>,
     purpose: StagePurpose,
 ) -> Result<Staged, ArchiveError> {
+    if paths.iter().any(|path| is_device(Path::new(path))) {
+        return Err(ArchiveError::Cancelled);
+    }
     let subject = Subject::of(&paths);
     let (doing, verb, failure) = (
         Doing::ExtractingFromArchive(subject.clone()),
@@ -366,6 +369,9 @@ impl Explorer {
         let Some(first_path) = paths.first().cloned() else {
             return Task::ready(());
         };
+        if paths.iter().any(|path| is_device(Path::new(path))) {
+            return Task::ready(());
+        }
         let entries = self.entries_for(tab, &paths);
         // An archive file on disk can be compressed; what is inside one can't (core says so too). A path the tab
         // doesn't list is judged by the tab.
@@ -452,7 +458,7 @@ impl Explorer {
     /// There is no undo step, since the archive is rewritten in place.
     #[must_use = "dropping the task stops waiting for it; `.detach()` it to let it run"]
     pub fn add_to_archive(&mut self, paths: Vec<PathBuf>, archive: PathBuf, cx: &mut Context<Self>) -> Task<()> {
-        if paths.is_empty() {
+        if paths.is_empty() || is_device(&archive) || paths.iter().any(|path| is_device(path)) {
             return Task::ready(());
         }
         let (tab, began) = (self.active_tab_id(), Instant::now());
@@ -506,6 +512,9 @@ impl Explorer {
     /// [`ArchiveNotice::Extracted`] offers to open it.
     #[must_use = "dropping the task stops waiting for it; `.detach()` it to let it run"]
     pub fn extract_here(&mut self, path: &Path, cx: &mut Context<Self>) -> Task<()> {
+        if is_device(path) {
+            return Task::ready(());
+        }
         let (tab, began) = (self.active_tab_id(), Instant::now());
         let path = path.to_path_buf();
         // The name is only shown.
@@ -580,7 +589,7 @@ impl Explorer {
                 target_tab,
                 target,
             } => {
-                if paths.is_empty() {
+                if paths.is_empty() || is_device(&target) {
                     return;
                 }
                 let Ok(staged) = extracting(&this, cx, paths, StagePurpose::Copy).await else {
@@ -702,6 +711,9 @@ impl Explorer {
     /// opened the way `how` says.
     #[must_use = "dropping the task stops waiting for it; `.detach()` it to let it run"]
     pub fn open_archived_with(entry: &FileEntry, how: OpenHow, cx: &mut Context<Self>) -> Task<()> {
+        if is_device(&entry.path) {
+            return Task::ready(());
+        }
         // A path inside an archive is text.
         let path = into_text(entry.path.clone());
         let name = entry.name.clone();
@@ -727,6 +739,9 @@ impl Explorer {
     /// A file in a shadow copy (a previous version), opened as a read-only copy: apps can't open it where it is.
     #[must_use = "dropping the task stops waiting for it; `.detach()` it to let it run"]
     pub fn open_version_file(path: &Path, cx: &mut Context<Self>) -> Task<()> {
+        if is_device(path) {
+            return Task::ready(());
+        }
         let path = path.to_path_buf();
         // The name is only shown.
         let name = into_text(path.file_name().unwrap_or_default());
@@ -752,6 +767,9 @@ impl Explorer {
     /// default) if one is found. Says what it mounted as, or why it couldn't.
     #[must_use = "dropping the task stops waiting for it; `.detach()` it to let it run"]
     pub fn mount_image(&mut self, path: &Path, tab: Option<TabId>, cx: &mut Context<Self>) -> Task<()> {
+        if is_device(path) {
+            return Task::ready(());
+        }
         let tab = tab.unwrap_or_else(|| self.active_tab_id());
         let path = path.to_path_buf();
         // The name is only shown.
@@ -798,6 +816,9 @@ impl Explorer {
     /// Explorer window) when Windows' Mount is its default app, else in the app chosen for it.
     #[must_use = "dropping the task stops waiting for it; `.detach()` it to let it run"]
     pub fn open_disk_image(&mut self, path: &Path, cx: &mut Context<Self>) -> Task<()> {
+        if is_device(path) {
+            return Task::ready(());
+        }
         let path = path.to_path_buf();
         let asking = self.source.mounts_by_default(&path);
         cx.spawn(async move |this, cx| {

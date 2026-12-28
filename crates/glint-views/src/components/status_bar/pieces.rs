@@ -154,7 +154,7 @@ impl StatusBar {
             )
             .on_click(cx.listener(|this, _, window, cx| this.zip(window, cx)))
         });
-        let copy = (!s.this_pc && s.selected > 1 && wide.reaches(Room::ExtraLarge) && !wide.docked)
+        let copy = (!s.this_pc && !s.rights.device && s.selected > 1 && wide.reaches(Room::ExtraLarge) && !wide.docked)
             .then(|| Self::copy_paths_button(t, cx));
         row_start()
             .flex_none()

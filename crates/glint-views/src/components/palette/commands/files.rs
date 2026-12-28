@@ -249,7 +249,7 @@ pub(super) fn marks_files(inputs: &Inputs, place: &Place) -> Vec<Command> {
 
 /// What can be done with the selection in another folder: it can be moved there and copied, only copied, or neither.
 pub(super) fn goes_elsewhere(inputs: &Inputs, place: &Place) -> Option<JobKind> {
-    if place.bin || !inputs.selection.chosen {
+    if inputs.path.is_device() || place.bin || !inputs.selection.chosen {
         return None;
     }
     let stays = inputs.listing.in_archive || place.shut() || place.shares.chosen;
@@ -420,7 +420,7 @@ pub(super) fn inspect_and_clean(inputs: &Inputs, place: &Place) -> Vec<Command> 
     use IconName as I;
     // The dialogs are handed the folder as text.
     let folder = inputs.path.text().into_owned();
-    let on_disk_only = !inputs.listing.in_archive;
+    let on_disk_only = !inputs.path.is_device() && !inputs.listing.in_archive;
     let here = place.writable() && !place.shut();
     let mut out: Vec<Command> = Vec::new();
     let mut add = |condition: bool, command: Command| {

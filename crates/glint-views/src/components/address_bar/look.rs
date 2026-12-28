@@ -58,6 +58,7 @@ pub(super) fn look_icon(look: Look, across: Pixels, cx: &App) -> AnyElement {
         Look::Archive => crate::art::kind(glint_model::file_types::kind_of(sample_archive()), across, cx)
             .flex_none()
             .into_any_element(),
+        Look::Device => crate::components::places::device_glyph(across, cx).into_any_element(),
         Look::Drive(kind) => {
             let tone = if kind == DriveKind::Wsl {
                 theme::place_tone(theme::Place::Wsl, cx)

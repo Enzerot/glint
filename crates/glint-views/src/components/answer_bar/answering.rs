@@ -169,10 +169,11 @@ impl AnswerBar {
         self.give(Answer::Save(save), window, cx);
     }
 
-    /// Whether the list shows the inside of an archive or a previous version, which no program can use by its path.
+    /// Whether the list shows a device, an archive or a previous version, which no program can use by its path.
     fn is_read_only(&self, cx: &App) -> bool {
         let explorer = self.explorer.read(cx);
-        explorer.archive_of(None::<TabId>).is_some()
+        explorer.current_location().is_device()
+            || explorer.archive_of(None::<TabId>).is_some()
             || explorer.current_location().is_folder_path() && self.folder(cx).is_none()
     }
 

@@ -819,6 +819,8 @@ impl AddressBar {
             t!("An archive, opened like a folder (read-only)")
         } else if crumb.location.is_recycle_bin() {
             t!("What you deleted, to restore or delete for good")
+        } else if crumb.location.is_device() {
+            crate::components::places::device_trail(&crumb.location).into()
         } else if let Some(place) = crumb.location.plugin_place() {
             about(self.explorer.read(cx), place).unwrap_or_default()
         } else {

@@ -42,6 +42,7 @@ impl KnownPlace {
     pub fn light(&mut self, location: &Location, known: &Arc<[KnownFolder]>, cx: &App) -> Option<Hsla> {
         let place = match location {
             Location::Place(Place::ThisPc | Place::Plugin(_)) => return None,
+            Location::Device(_) => theme::Place::Drive,
             Location::Place(Place::RecycleBin) => theme::Place::RecycleBin,
             Location::Place(Place::Recent) => theme::Place::Recent,
             Location::Place(Place::Gallery) => theme::Place::Gallery,
@@ -66,6 +67,23 @@ fn deepest_known(folder: &Location, known: &[KnownFolder]) -> Option<KnownId> {
         .map(|known| known.id)
 }
 
+pub(crate) fn device_glyph(across: Pixels, cx: &App) -> Div {
+    div().flex_none().size(across).child(
+        icon(IconName::Camera)
+            .size(across)
+            .text_color(theme::place_tone(theme::Place::Drive, cx)),
+    )
+}
+
+pub(super) fn device_trail(location: &Location) -> String {
+    location
+        .crumbs()
+        .into_iter()
+        .map(|crumb| crumb.name)
+        .collect::<Vec<_>>()
+        .join("\\")
+}
+
 /// What a row of the menu chooses.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) struct GoTo(pub Location);
@@ -73,7 +91,7 @@ pub(crate) struct GoTo(pub Location);
 /// Where a root's section is: a line stands between two of them.
 fn section(kind: RootKind) -> usize {
     match kind {
-        RootKind::Drive(_) => 0,
+        RootKind::Drive(_) | RootKind::Device => 0,
         RootKind::Known(_) => 1,
         RootKind::Recent | RootKind::Gallery | RootKind::RecycleBin => 2,
         RootKind::Plugin(_) => 3,
@@ -84,6 +102,7 @@ fn section(kind: RootKind) -> usize {
 fn icon_of(kind: RootKind) -> IconName {
     match kind {
         RootKind::Drive(kind) => drive_icon(kind),
+        RootKind::Device => IconName::Camera,
         RootKind::Known(id) => known_icon(id),
         RootKind::Recent => IconName::Clock,
         RootKind::Gallery => IconName::Images,

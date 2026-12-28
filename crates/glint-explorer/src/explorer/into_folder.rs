@@ -22,7 +22,7 @@ use glint_model::better_names::in_common;
 use glint_model::entries::{FileEntry, attr, child_path};
 use glint_model::location::Location;
 use glint_model::marks::BESIDE_NAME;
-use glint_model::paths::{into_text, split_extension};
+use glint_model::paths::{into_text, is_device, split_extension};
 use gpui_kit::{AsyncApp, Context, Task, WeakEntity};
 use std::ffi::OsStr;
 use std::path::{Path, PathBuf};
@@ -30,7 +30,9 @@ use std::path::{Path, PathBuf};
 /// The folder that `items` are in, when it is one and the same.
 fn one_folder(items: &[&FileEntry]) -> Option<PathBuf> {
     let folder = items.first()?.path.parent()?;
-    let all_in_it = items.iter().all(|item| in_folder(&item.path, folder));
+    let all_in_it = items
+        .iter()
+        .all(|item| !is_device(&item.path) && in_folder(&item.path, folder));
     all_in_it.then(|| folder.to_path_buf())
 }
 
@@ -303,6 +305,7 @@ impl Explorer {
         let path = folder.path.as_path();
         let holds = |known: &Path| known.ancestors().any(|above| same_item(above, path));
         folder.dir
+            && !is_device(path)
             && folder.attrs & attr::REPARSE_POINT == 0
             && self.current_location().is_folder_path()
             && !self.known.iter().any(|known| holds(&known.path))

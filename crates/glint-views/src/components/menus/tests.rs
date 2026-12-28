@@ -150,6 +150,42 @@ fn a_pick_is_read_back_as_the_value_it_was_made_of_and_by_no_other_type() {
 }
 
 #[test]
+fn device_menus_offer_only_navigation_preview_and_import() {
+    let _guard = english();
+    let root = r"wpd:\Camera~0123456789abcdef";
+    let photo = file(root, "IMG.JPG", 100, 1);
+    let folder = folder(root, "DCIM");
+    let one = std::slice::from_ref(&photo);
+    assert!(!on_disk(&photo) && !shell_menu_fits(one));
+    let menu = item_menu(one, &ctx());
+    assert_eq!(labels(&menu), ["Quick Look", "Import…"]);
+    assert_eq!(find(&menu, "Quick Look").unwrap().run, Run::Command(Command::QuickLook));
+    let mixed = item_menu(&[folder.clone(), photo.clone()], &ctx());
+    assert_eq!(labels(&mixed), ["Import…"]);
+    assert_eq!(
+        find(&mixed, "Import…").unwrap().run,
+        Run::Do(Task::ImportDevice {
+            paths: vec![photo.path].into()
+        })
+    );
+    let menu = item_menu(std::slice::from_ref(&folder), &ctx());
+    assert_eq!(labels(&menu), ["Open", "Open in new tab"]);
+    assert_eq!(
+        find(&menu, "Open").unwrap().run,
+        Run::Do(Task::Navigate(Location::from_path(folder.path)))
+    );
+    let view = FolderCtx {
+        view: Some(FolderView::default()),
+        ..FolderCtx::default()
+    };
+    let here = folder_menu(&Location::parse(root), true, &view);
+    assert!(has_submenu(&here, "View") && has_submenu(&here, "Sort by"));
+    for label in ["Paste", "New folder", "Properties", "Open in Terminal"] {
+        assert!(find(&here, label).is_none(), "{label}");
+    }
+}
+
+#[test]
 fn a_file_gets_its_items_in_order() {
     let _guard = english();
     let menu = item_menu(&[text("alpha.txt")], &ctx());

@@ -6,6 +6,7 @@
 
 use glint_model::aware::{Kind, Part, Probed, SumsWant, Want, want_for};
 use glint_model::entries::FileEntry;
+use glint_model::paths::is_device;
 use std::collections::HashMap;
 use std::time::{Duration, Instant};
 
@@ -50,6 +51,9 @@ fn key(path: &str) -> String {
 /// The key of what is kept about `entry`. The engine names files by text, so nothing is kept about an item whose
 /// path isn't Unicode.
 fn key_of(entry: &FileEntry) -> Option<String> {
+    if is_device(&entry.path) {
+        return None;
+    }
     entry.path.to_str().map(key)
 }
 

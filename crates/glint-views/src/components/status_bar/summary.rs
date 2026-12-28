@@ -160,6 +160,8 @@ impl Sized {
 pub struct Rights {
     /// Windows keeps the folder closed and nothing could be listed: the bar says "No access".
     pub no_access: bool,
+    /// The selection has virtual device addresses, which cannot be copied as disk paths.
+    pub device: bool,
     /// The items can be looked into, renamed and zipped from the bar: not an archive's, a remote's, a closed folder's,
     /// the Recycle Bin's, Recent's or the Gallery's.
     pub writable: bool,
@@ -266,7 +268,9 @@ impl Summary {
             selected_bytes,
             rights: Rights {
                 no_access: tab.is_closed() && tab.listing.is_none() && find.is_none(),
-                writable: tab.archive().is_none()
+                device: tab.location.is_device(),
+                writable: !tab.location.is_device()
+                    && tab.archive().is_none()
                     && !tab.is_closed()
                     && !tab.is_recycle_bin()
                     && tab.location.plugin_place().is_none()

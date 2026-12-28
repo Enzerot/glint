@@ -11,7 +11,7 @@ use crate::platform::shell_window;
 use crate::unheard::{Unheard, unheard};
 use glint_core::{archive, fsx};
 use glint_model::cut::after_prefix;
-use glint_model::paths::{into_text, percent_decode};
+use glint_model::paths::{into_text, is_device, percent_decode};
 use glint_win::com::Sta;
 use glint_win::message::{self, AppMessage, Poster, Procedure, Window as MessageWindow};
 use glint_win::shell::{self, KnownFolder};
@@ -206,6 +206,12 @@ fn target_with_mode(arg: &str, cwd: &Path, force_select: bool) -> Goes {
     }
     let resolved_file_url = file_url_to_path(arg);
     let arg = resolved_file_url.as_deref().unwrap_or(arg);
+    if is_device(Path::new(arg)) {
+        return Goes::Here(Target {
+            path: arg.to_owned(),
+            select: None,
+        });
+    }
     if is_shell_location(arg) {
         return Goes::ToExplorer(arg.to_string());
     }
@@ -354,6 +360,9 @@ pub fn hand_to_explorer<S: AsRef<OsStr>>(items: &[S]) {
     // File Explorer's "open" is a COM verb. A thread already in the multithreaded apartment stays in it.
     let _apartment = Sta::enter().ok();
     for item in items {
+        if is_device(Path::new(item.as_ref())) {
+            continue;
+        }
         // Windows tells the user itself what it can't open.
         let _ = shell::open::with_open_verb(item.as_ref());
     }
@@ -989,6 +998,20 @@ mod tests {
             path: path.to_string_lossy().into_owned(),
             select: None,
         }
+    }
+
+    #[test]
+    fn device_addresses_are_not_resolved_against_the_working_directory_or_sent_to_the_shell() {
+        let path = r"wpd:\Camera~0123456789abcdef\DCIM";
+        let request = Request::parse([path.to_owned()], Path::new(r"C:\Users\test"));
+        assert!(request.explorer.is_empty());
+        assert_eq!(
+            request.open,
+            [Target {
+                path: path.to_owned(),
+                select: None
+            }]
+        );
     }
 
     #[test]

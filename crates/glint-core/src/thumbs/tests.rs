@@ -48,6 +48,35 @@ fn found() -> Outcome {
 }
 
 #[test]
+fn device_thumbnails_are_serial_cancellable_and_do_not_block_local_files() {
+    let mut q: Queue<u32> = Queue::new(1 << 20);
+    let camera = r"wpd:\Camera~0123456789abcdef\Card.zip";
+    let first = format!(r"{camera}\01.JPG");
+    let skipped = format!(r"{camera}\02.CR2");
+    let selected = format!(r"{camera}\03.MOV");
+    q.want(key(&first), first.clone(), false, waiter("grid", 1, 1));
+    q.want(key(&skipped), skipped.clone(), false, waiter("grid", 2, 2));
+    q.want(key(&selected), selected.clone(), false, waiter("preview", 3, 3));
+    assert!(q.next(false).is_none());
+    let preview = q.next(true).unwrap();
+    assert_eq!(preview.phase, Phase::Device);
+    assert_eq!(preview.path, selected);
+    assert!(q.next(true).is_none());
+    q.want(key("local"), "local".into(), false, waiter("list", 4, 4));
+    let local = q.next(false).unwrap();
+    q.finish(&local.key, Outcome::NotCached);
+    assert_eq!(q.next(true).unwrap().phase, Phase::Make);
+    assert_eq!(q.cancel("grid", Some(&HashSet::from([skipped])), 2), [2]);
+    q.finish(&preview.key, Outcome::Nothing { lasting: false });
+    assert!(q.memory.get(&preview.key).is_none());
+    let photo = q.next(true).unwrap();
+    assert_eq!(photo.path, first);
+    q.finish(&photo.key, found());
+    assert!(q.memory.get(&photo.key).is_some());
+    assert!(q.next(true).is_none());
+}
+
+#[test]
 fn looks_up_first_then_makes_what_windows_lacks() {
     let mut q: Queue<u32> = Queue::new(1 << 20);
     q.want(key("a"), "A".into(), false, waiter("tab1", 1, 10));

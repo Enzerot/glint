@@ -12,7 +12,7 @@ use super::ops::{CopyInto, any_in_place, copy_into, notify_failed};
 use super::ops_types::{Failing, JobKind, OpNotice};
 use super::queue::queue_take;
 use super::types::ExplorerEvent;
-use glint_model::paths::{in_archive_path, into_text, is_recycle_bin, parent_path, path_key, same_path};
+use glint_model::paths::{in_archive_path, into_text, is_device, is_recycle_bin, parent_path, path_key, same_path};
 use gpui_kit::{Context, Task};
 use std::collections::HashSet;
 use std::path::{Path, PathBuf};
@@ -26,7 +26,8 @@ impl Explorer {
 
     /// These paths as rows (size, date, kind), read in the background: what the basket's drawer and the sidebar show of
     /// items that no folder shown lists. One that can't be read still gets its row.
-    pub fn rows_of(&self, paths: Vec<PathBuf>) -> super::source::Fut<Vec<glint_model::entries::FileEntry>> {
+    pub fn rows_of(&self, mut paths: Vec<PathBuf>) -> super::source::Fut<Vec<glint_model::entries::FileEntry>> {
+        paths.retain(|path| !is_device(path));
         self.source.entries_of(paths)
     }
 
@@ -38,7 +39,11 @@ impl Explorer {
         for path in paths {
             // The folder it is in says whether it is inside an archive. Its own name doesn't: a zip, a Word file or a
             // program is a file like any other.
-            if path.is_empty() || in_archive_path(&parent_path(&path)) || is_recycle_bin(&path) {
+            if path.is_empty()
+                || is_device(Path::new(&path))
+                || in_archive_path(&parent_path(&path))
+                || is_recycle_bin(&path)
+            {
                 continue;
             }
             if self.ops.basket.iter().any(|held| same_path(held, &path)) {

@@ -7,6 +7,7 @@
 
 use super::types::TabId;
 use super::undo_types::{UndoId, UndoWhat};
+use glint_model::paths::is_device;
 use std::ffi::OsString;
 use std::path::{Path, PathBuf};
 
@@ -146,6 +147,19 @@ pub enum CopyingInto {
 }
 
 impl FileOp {
+    pub(super) fn touches_device(&self) -> bool {
+        match self {
+            Self::Copy { sources, dest } | Self::Move { sources, dest } => {
+                is_device(dest) || sources.iter().any(|path| is_device(path))
+            }
+            Self::Delete { paths, .. } | Self::Purge { paths } => paths.iter().any(|path| is_device(path)),
+            Self::Rename { path, .. } => is_device(path),
+            Self::MoveBack { items } | Self::Restore { items, .. } | Self::CopyInto { items, .. } => items
+                .iter()
+                .any(|item| is_device(&item.path) || is_device(&item.folder)),
+        }
+    }
+
     /// The items it is asked to do something with.
     pub(super) fn asked(&self) -> Vec<&Path> {
         match self {

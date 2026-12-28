@@ -14,7 +14,7 @@ use super::types::{ExplorerEvent, NavOptions};
 use glint_model::entries::{FileEntry, is_archived};
 use glint_model::file_dialog::FileKind;
 use glint_model::location::Location;
-use glint_model::paths::{into_text, is_shadow_path};
+use glint_model::paths::{into_text, is_device, is_shadow_path};
 use gpui_kit::{Context, Task};
 use std::path::PathBuf;
 
@@ -89,6 +89,9 @@ impl Explorer {
     /// Hands `files` to the dialog, all of them or none. No program can read a file where it is in an archive or a
     /// previous version, so a copy of such a one is handed over, which is still there once this window has closed.
     pub(super) fn choose(files: Vec<FileEntry>, cx: &mut Context<Self>) -> Task<bool> {
+        if files.iter().any(|file| is_device(&file.path)) {
+            return Task::ready(false);
+        }
         cx.spawn(async move |this, cx| {
             // Both of those kinds of path are text.
             let text = |file: &FileEntry| into_text(file.path.as_path());
@@ -138,7 +141,7 @@ impl Explorer {
                 tab.rows
                     .chosen(&tab.selection)
                     .into_iter()
-                    .filter(|entry| !entry.dir)
+                    .filter(|entry| !entry.dir && !is_device(&entry.path))
                     .map(|entry| entry.path.clone())
                     .collect()
             })

@@ -241,6 +241,7 @@ impl Fake {
                     })
                 })
             },
+            device_bytes: Arc::new(|_, _| panic!("the preview must not read a real device")),
             thumbnail: {
                 let fake = fake.clone();
                 Rc::new(move |path, _, _| {

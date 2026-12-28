@@ -27,7 +27,7 @@ use glint_core::recycle::has_no_bin;
 use glint_model::entries::child_path;
 use glint_model::format::plural_sentence;
 use glint_model::location::Location;
-use glint_model::paths::{base_name, into_text, is_recycle_bin, name_there, server_alone, share_root};
+use glint_model::paths::{base_name, into_text, is_device, is_recycle_bin, name_there, server_alone, share_root};
 use gpui_kit::{App, AppContext as _, AsyncApp, Context, Task, WeakEntity};
 use std::cell::LazyCell;
 use std::collections::{HashMap, HashSet};
@@ -220,6 +220,9 @@ pub(super) async fn run_op(
     cx: &mut AsyncApp,
     op: FileOp,
 ) -> Result<Option<Performed>, FileOpError> {
+    if op.touches_device() {
+        return Ok(Some(Performed::default()));
+    }
     let Ok((source, prefs)) = this.update(cx, |this, cx| (this.source.clone(), Prefs::read(cx))) else {
         return Ok(Some(Performed::default()));
     };
@@ -497,6 +500,9 @@ impl Explorer {
     ) -> Task<()> {
         let tab_id = self.active_tab_id();
         let paths = paths.unwrap_or_else(|| self.selected_paths());
+        if paths.iter().any(|path| is_device(path)) {
+            return Task::ready(());
+        }
         let Some((target_tab, target)) = self.other_pane_folder() else {
             let other = self.other_pane(self.active_pane).and_then(|other| self.pane_tab(other));
             let why = match other {
@@ -591,6 +597,9 @@ impl Explorer {
     /// picture, are the drag and drop part's.
     #[must_use = "dropping the task stops waiting for it; `.detach()` it to let it run"]
     pub fn drop_files(paths: Vec<PathBuf>, dest: &Path, action: DropAction, cx: &mut Context<Self>) -> Task<()> {
+        if is_device(dest) || paths.iter().any(|path| is_device(path)) {
+            return Task::ready(());
+        }
         let dest = dest.to_path_buf();
         if is_bin(&dest) {
             let count = paths.len();
@@ -647,6 +656,13 @@ impl Explorer {
     /// it is. What is in an archive is extracted for it, and only copied.
     #[must_use = "dropping the task stops waiting for it; `.detach()` it to let it run"]
     pub fn send_to(&self, paths: Vec<PathBuf>, to: Destination, kind: JobKind, cx: &mut Context<Self>) -> Task<()> {
+        let device = match &to {
+            Destination::Folder(folder) => is_device(folder),
+            Destination::Typed(text) => is_device(Path::new(text.trim().trim_matches('"'))),
+        };
+        if device || paths.iter().any(|path| is_device(path)) {
+            return Task::ready(());
+        }
         let archived = self.archive_of(None).is_some();
         let source = self.source.clone();
         cx.spawn(async move |this, cx| {
@@ -749,7 +765,7 @@ impl Explorer {
         next: Option<PathBuf>,
         cx: &mut Context<Self>,
     ) -> Task<()> {
-        if paths.is_empty() {
+        if paths.is_empty() || paths.iter().any(|path| is_device(path)) {
             return Task::ready(());
         }
         let tab = self.active_tab_id();
@@ -886,7 +902,9 @@ fn copy_or_move(kind: JobKind, sources: Vec<PathBuf>, dest: PathBuf) -> (FileOp,
 /// `dest` nor a folder above it, and `dest` is no server's list of shares.
 #[must_use]
 pub fn droppable(path: &Path, dest: &Path) -> bool {
-    !spelled_in(path, dest)
+    !is_device(dest)
+        && !is_device(path)
+        && !spelled_in(path, dest)
         && listed_server(dest).is_none()
         && !in_folder(path, dest)
         && !dest.ancestors().any(|above| same_item(above, path))

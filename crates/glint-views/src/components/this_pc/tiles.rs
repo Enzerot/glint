@@ -6,56 +6,6 @@ use crate::kit::prelude::*;
 use crate::{t, theme};
 
 impl ThisPc {
-    pub(super) fn render_device(
-        index: usize,
-        device: &super::PortableDevice,
-        focus: &FocusHandle,
-        card: Pixels,
-        t: &theme::Tokens,
-    ) -> impl IntoElement + use<> {
-        let (primary, accent, ring) = (t.primary, t.accent, t.ring);
-        let name = SharedString::from(device.name().to_owned());
-        let device = device.clone();
-        let open = t!("Open in Glint");
-        row_start()
-            .id(("this-pc-device", index))
-            .role(Role::Button)
-            .aria_label(name.clone())
-            .aria_description(open.clone())
-            .test_support()
-            .track_focus(focus)
-            .focus_visible(|style| style.border_color(ring))
-            .items_center()
-            .gap(space(3.))
-            .w(card)
-            .min_w_0()
-            .p(space(3.))
-            .rounded(theme::size::RADIUS_XL)
-            .border_1()
-            .border_color(t.stroke)
-            .bg(t.glass)
-            .cursor_pointer()
-            .hover(|style| style.border_color(primary.opacity(0.4)).bg(accent))
-            .active(|style| style.border_color(primary.opacity(0.65)))
-            .on_click(move |_, window, cx| crate::dialogs::device::open(device.clone(), window, cx))
-            .child(icon(IconName::Usb).size_6().text_color(primary))
-            .child(
-                col()
-                    .min_w_0()
-                    .flex_1()
-                    .gap(space(1.))
-                    .child(div().truncate().font_weight(FontWeight::MEDIUM).child(name))
-                    .child(
-                        div()
-                            .truncate()
-                            .text_size(theme::size::XS)
-                            .text_color(t.muted_foreground)
-                            .child(open),
-                    ),
-            )
-            .child(icon(forward_icon()).size_4().text_color(t.muted_foreground))
-    }
-
     /// A folder tile: a click opens it, a middle click opens it in a new tab, a right click asks for the menu.
     /// Files dragged over it light it, and a drop puts them into it.
     pub(super) fn render_folder(
@@ -209,6 +159,12 @@ impl ThisPc {
 
     /// The drive's emblem: engraved with its letter and a status LED that turns red when nearly full.
     fn drive_glyph(tile: &DriveTile, nearly: bool, cx: &App) -> Div {
+        if tile.path.is_device() {
+            return div().mt(space(0.5)).child(crate::components::places::device_glyph(
+                (theme::rem_size(cx) * 2.5).round(),
+                cx,
+            ));
+        }
         let tone = if nearly {
             theme::tokens(cx).destructive
         } else if tile.kind == DriveKind::Wsl {
@@ -281,6 +237,15 @@ impl ThisPc {
     ) -> E {
         let open_path = tile.path.clone();
         let middle_path = tile.path.clone();
+        let tile_box = tile_box
+            .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| this.open(&open_path, cx)))
+            .on_mouse_down(
+                MouseButton::Middle,
+                cx.listener(move |this, _: &MouseDownEvent, _, cx| this.open_in_new_tab(&middle_path, cx)),
+            );
+        if tile.path.is_device() {
+            return tile_box;
+        }
         let menu_path = tile.path.clone();
         let drag_path = tile.path.clone();
         let drop_path = tile.path.clone();
@@ -295,11 +260,6 @@ impl ThisPc {
             .on_drop(cx.listener(move |this, dropped: &ExternalPaths, _, cx| {
                 this.drop_on_tile(&drop_path, disc, dropped, cx);
             }))
-            .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| this.open(&open_path, cx)))
-            .on_mouse_down(
-                MouseButton::Middle,
-                cx.listener(move |this, _: &MouseDownEvent, _, cx| this.open_in_new_tab(&middle_path, cx)),
-            )
             .on_mouse_down(
                 MouseButton::Right,
                 cx.listener(move |_, event: &MouseDownEvent, _, cx| {

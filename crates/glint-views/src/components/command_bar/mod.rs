@@ -205,6 +205,7 @@ impl CommandBar {
     pub fn with_sources(window: &mut Window, cx: &mut Context<Self>, sources: Sources) -> Self {
         let explorer = explorer::explorer(cx);
         let mut subscriptions = vec![
+            cx.observe_global::<crate::dialogs::device::Transfer>(|_, cx| cx.notify()),
             // Anything the explorer changes may change a button: the facts are made again on the next draw.
             cx.observe(&explorer, |this: &mut Self, _, cx| {
                 this.dirty = true;
@@ -409,6 +410,8 @@ impl CommandBar {
         // What else comes and goes with the place.
         (
             f.folder.in_folder,
+            f.location.is_device(),
+            crate::dialogs::device::importing(cx),
             f.shows.find,
             f.folder.has_folders,
             f.folder.can_flat || f.shows.flat,

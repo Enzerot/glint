@@ -96,6 +96,44 @@ impl Harness {
 }
 
 #[gpui_kit::test]
+fn device_folders_navigate_and_device_files_open_once_in_quick_look(cx: &mut TestAppContext) {
+    let _guard = testing::lock();
+    let h = harness(cx);
+    let root = r"wpd:\Camera~0123456789abcdef";
+    let dcim = folder(root, "DCIM");
+    let path = dcim.path.to_str().unwrap();
+    let photo = file(path, "IMG_0001.JPG", 42, 1);
+    let zip = file(path, "album.zip", 12, 2);
+    h.disk
+        .folder(root, vec![dcim.clone()])
+        .folder(path, vec![photo.clone(), zip.clone()]);
+    assert!(h.go(cx, root));
+    assert!(h.task(cx, |e, cx| e.open_entry(&dcim, cx)));
+    assert_eq!(h.path(cx), path);
+    assert!(!h.read(cx, Explorer::quick_look));
+
+    assert!(h.task(cx, |e, cx| e.open_entry(&zip, cx)));
+    assert!(h.read(cx, Explorer::quick_look));
+    assert_eq!(h.path(cx), path);
+    h.run(cx, |e, cx| {
+        e.set_quick_look(false, cx);
+        e.select_only(Some(&photo.path), cx);
+        e.toggle_selected(&zip.path, cx);
+        e.open_selection(e.active_pane(), cx);
+    });
+    h.read(cx, |e| {
+        assert!(e.quick_look());
+        assert_eq!(e.active_tab().unwrap().selection.focus(), Some(zip.path.as_path()));
+        assert_eq!(e.selected_paths().len(), 2);
+    });
+    h.task(cx, |e, cx| e.open_on_disk(&photo.path, &OpenHow::Picker, cx));
+    assert!(!h.task(cx, |e, cx| e.open_file(&photo.path, None, cx)));
+    assert!(h.disk.opened().is_empty());
+    assert!(h.notices().is_empty());
+    assert!(h.requests().is_empty());
+}
+
+#[gpui_kit::test]
 fn a_file_on_disk_opens_with_its_app_and_a_shortcut_to_a_folder_opens_that_folder(cx: &mut TestAppContext) {
     let _guard = testing::lock();
     let h = harness(cx);

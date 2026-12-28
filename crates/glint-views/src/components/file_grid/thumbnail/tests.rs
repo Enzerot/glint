@@ -118,6 +118,43 @@ fn service(cx: &mut TestAppContext, fake: &Rc<Fake>) -> (VisualTestContext, Enti
 }
 
 #[test]
+fn a_device_keeps_its_photos_and_videos_out_of_local_drawers() {
+    let dir = r"wpd:\Camera~0123456789abcdef\Card";
+    for name in ["01.JPG", "02.CR2", "03.MOV", "04.svg"] {
+        let entry = file(dir, name, 1, 1);
+        assert!(glint_model::file_types::has_row_picture(&entry));
+        let want = Want::for_entry(&entry, 96., 1.).expect("a shell thumbnail");
+        assert!(!want.is_here && !want.vector && !want.cached_only, "{name}");
+        assert!(!super::super::scrub::scrubbable(&entry));
+    }
+    assert!(!is_eligible(&folder(dir, "DCIM")));
+    assert!(!is_eligible(&file(dir, "README.TXT", 1, 1)));
+}
+
+#[gpui_kit::test]
+fn a_device_thumbnail_is_only_requested_once_it_is_shown(cx: &mut TestAppContext) {
+    let _guard = testing::lock();
+    let fake = Rc::new(Fake::default());
+    let (mut visual, service) = service(cx, &fake);
+    let entry = file(r"wpd:\Camera~0123456789abcdef\Card", "01.JPG", 42, 1);
+    let want = Want::for_entry(&entry, 96., 1.).unwrap();
+    fake.answers
+        .borrow_mut()
+        .insert(want.path.clone(), answer(48, 32, [11, 22, 33, 255], true, Origin::Made));
+    let viewer = EntityId::from(2u64);
+    service.update(&mut visual, |t, cx| t.prefetch("grid", vec![want.clone()], cx));
+    assert!(fake.asked.borrow().is_empty());
+    service.update(&mut visual, |t, cx| t.show(viewer, "grid", vec![want.clone()], cx));
+    settle(&mut visual, |cx| service.read_with(cx, |t, _| t.held_count() == 1));
+    assert!(matches!(
+        service.read_with(&visual, |t, _| t.look(&entry, 96., 1.)),
+        Look::Picture(_)
+    ));
+    assert_eq!(fake.asked.borrow().len(), 1);
+    assert_eq!(fake.asked.borrow()[0].path, want.path);
+}
+
+#[test]
 fn the_pixels_become_the_picture_gpui_draws_as_they_are() {
     let thumb = answer(3, 2, [10, 20, 30, 255], true, Origin::Made);
     let image = picture(thumb.pixels.as_deref().unwrap()).expect("a picture");

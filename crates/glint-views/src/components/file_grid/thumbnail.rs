@@ -21,12 +21,14 @@ use crate::theme;
 use drawers::{Drawers, extension_of};
 use glint_core::plugins::Error;
 use glint_model::entries::{FileEntry, is_archived, is_locked, is_online_only};
-use glint_model::file_types::{Kind, has_own_icon};
+use glint_model::file_types::{Kind, has_own_icon, is_picture_or_video};
 use glint_model::grid::{icon_size, thumb_step};
 use glint_model::num::{nearest_f32, saturating_i32};
+use glint_model::paths::is_device;
 use std::collections::{HashMap, HashSet};
 use std::future::Future;
 use std::hash::{Hash, Hasher};
+use std::path::Path;
 use std::pin::Pin;
 use std::rc::Rc;
 use std::sync::Arc;
@@ -249,7 +251,11 @@ pub fn is_eligible(entry: &FileEntry) -> bool {
 /// so an item whose path isn't Unicode keeps its icon. So does a program in an archive: all of it would be unpacked for
 /// the icon.
 fn picture_path(entry: &FileEntry) -> Option<&str> {
-    if entry.dir || is_locked(entry) || (is_archived(entry) && has_own_icon(entry)) {
+    if entry.dir
+        || is_locked(entry)
+        || (is_archived(entry) && has_own_icon(entry))
+        || (is_device(&entry.path) && !is_picture_or_video(entry))
+    {
         return None;
     }
     entry.path.to_str()
@@ -261,6 +267,7 @@ fn picture_path(entry: &FileEntry) -> Option<&str> {
 pub fn is_vector(entry: &FileEntry) -> bool {
     is_eligible(entry)
         && matches!(entry.ext(), "svg" | "svgz")
+        && !is_device(&entry.path)
         && !is_archived(entry)
         && !is_online_only(entry)
         && entry.size <= MAX_SVG
@@ -616,7 +623,7 @@ impl Thumbnails {
     /// a plugin draws, whose code does one thing after another.
     pub fn prefetch(&mut self, lane: &str, wants: Vec<Want>, cx: &mut Context<Self>) {
         for want in wants {
-            if want.vector || self.drawer_of(&want).is_some() {
+            if want.vector || is_device(Path::new(&want.path)) || self.drawer_of(&want).is_some() {
                 continue;
             }
             let key = want.key();

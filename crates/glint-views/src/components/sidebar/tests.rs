@@ -203,6 +203,7 @@ impl Fakes {
             key_of(path),
             kids.iter()
                 .map(|(name, children)| Subfolder {
+                    device: None,
                     name: (*name).to_string(),
                     children: *children,
                 })
@@ -374,7 +375,6 @@ impl World {
                 Row::Folder(f) => format!("{}> {}", " ".repeat(f.depth), f.name),
                 Row::Note { .. } => "!".to_string(),
                 Row::Search(s) => format!("? {}", s.query),
-                Row::Device(device) => device.name().to_owned(),
                 Row::Label(l) => format!("~ {}", l.name),
                 Row::Tag(t) => format!("# {}", t.name),
                 Row::Workspaces => "Workspaces".to_string(),

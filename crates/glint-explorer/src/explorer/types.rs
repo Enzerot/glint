@@ -128,6 +128,7 @@ pub fn tab_name(location: &Location, drives: &[Drive]) -> String {
         Location::Place(Place::Recent) => return crate::t!("Recent").to_string(),
         Location::Place(Place::Gallery) => return crate::t!("Gallery").to_string(),
         Location::Place(Place::Plugin(place)) => return place.label().to_string(),
+        Location::Device(_) => return location.base_name().into_owned(),
         Location::Disk(_) | Location::Archive { .. } => {}
     }
     // The rules for shadow copies are text, and a root no drive has is named by its path.
@@ -173,7 +174,7 @@ impl Listed {
             Engine::Index
         } else if matches!(
             self.path,
-            Location::Place(Place::RecycleBin | Place::Recent | Place::Gallery)
+            Location::Device(_) | Location::Place(Place::RecycleBin | Place::Recent | Place::Gallery)
         ) {
             Engine::Place
         } else {

@@ -238,7 +238,7 @@ fn keeps_its_units(path: &OsStr) -> Result<(), TestCaseError> {
     let location = Location::from_path(path);
     let shown = path.to_string_lossy();
     match &location {
-        Location::Disk(disk) => prop_assert_eq!(disk.as_os_str(), path),
+        Location::Disk(disk) | Location::Device(disk) => prop_assert_eq!(disk.as_os_str(), path),
         Location::Archive { file, inside } => {
             let units: Vec<u16> = path.encode_wide().collect();
             let file: Vec<u16> = file.as_os_str().encode_wide().collect();

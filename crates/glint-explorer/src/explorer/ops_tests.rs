@@ -273,6 +273,95 @@ fn pasting_cut_files_moves_them_clears_the_clipboard_and_undo_moves_them_back(cx
 }
 
 #[gpui_kit::test]
+fn device_copy_imports_only_files_and_leaves_the_clipboard_alone(cx: &mut TestAppContext) {
+    let _guard = testing::lock();
+    let h = harness(cx);
+    let root = r"wpd:\Camera~0123456789abcdef";
+    let dcim = folder(root, "DCIM");
+    let photo = file(root, "IMG_0001.JPG", 42, 1);
+    let other = file(root, "IMG_0002.JPG", 43, 2);
+    h.disk.folder(root, vec![dcim.clone(), photo.clone(), other]);
+    assert!(h.go(cx, root));
+    h.disk.set_clipboard(&[r"C:\a\one.txt"], ClipboardMode::Cut);
+    let was = h.disk.clipboard();
+    h.run(cx, |e, cx| {
+        e.select_only(Some(&dcim.path), cx);
+        e.toggle_selected(&photo.path, cx);
+    });
+    for mode in [ClipboardMode::Cut, ClipboardMode::Copy] {
+        h.task(cx, |e, cx| e.copy_to_clipboard(e.selected_paths(), mode, cx));
+    }
+    h.task(cx, |e, cx| {
+        e.copy_to_clipboard(vec![dcim.path], ClipboardMode::Copy, cx)
+    });
+    let imports: Vec<_> = h
+        .events()
+        .into_iter()
+        .filter_map(|event| match event {
+            ExplorerEvent::Request(Request::ImportDevice { paths }) => Some(paths),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(imports, [vec![photo.path]]);
+    assert_eq!(h.disk.clipboard(), was);
+    assert!(h.read(cx, |e| e.cut_paths().is_empty()));
+}
+
+#[gpui_kit::test]
+fn device_paths_never_reach_file_operations_even_after_switching_tabs(cx: &mut TestAppContext) {
+    let _guard = testing::lock();
+    let h = harness(cx);
+    let root = r"wpd:\Camera~0123456789abcdef";
+    let photo = file(root, "IMG.JPG", 42, 1);
+    let dest = Path::new(root);
+    let local = Path::new(r"C:\a\one.txt");
+    h.disk.folder(root, vec![photo.clone()]);
+    assert!(h.go(cx, root));
+    h.run(cx, |e, cx| {
+        e.select_only(Some(&photo.path), cx);
+        e.begin_rename(None, cx);
+        e.rename_clicked(e.active_pane(), &photo.path, cx);
+        e.batch_rename(cx);
+        e.add_to_basket(vec![into_text(&photo.path)], cx);
+    });
+    assert_eq!(h.renaming(cx), None);
+    assert!(h.read(cx, |e| e.basket().is_empty()));
+    assert!(
+        !h.events()
+            .iter()
+            .any(|event| matches!(event, ExplorerEvent::BatchRename(_)))
+    );
+    h.disk.set_clipboard(&[local], ClipboardMode::Cut);
+    h.task(cx, |e, cx| e.paste(None, cx));
+    h.task(cx, |e, cx| e.new_item(NewItem::Folder, cx));
+    assert_eq!(h.names(cx), ["IMG.JPG"]);
+    assert!(h.go(cx, r"C:\a"));
+
+    assert!(!droppable(local, dest));
+    assert!(!droppable(&photo.path, Path::new(r"C:\b")));
+    for action in [DropAction::Copy, DropAction::Move, DropAction::Link, DropAction::Fetch] {
+        h.task(cx, |_, cx| Explorer::drop_files(vec![local.into()], dest, action, cx));
+        h.task(cx, |_, cx| {
+            Explorer::drop_files(vec![photo.path.clone()], Path::new(r"C:\b"), action, cx)
+        });
+    }
+    for how in [Deleting::ForGood, Deleting::ToRecycleBin] {
+        h.task(cx, |e, cx| e.delete_paths(vec![photo.path.clone()], how, None, cx));
+    }
+    let copy = FileOp::Copy {
+        sources: vec![local.into()],
+        dest: dest.into(),
+    };
+    assert!(!h.task(cx, |_, cx| Explorer::file_op(copy, cx)).unwrap());
+    h.task(cx, |e, cx| e.paste_queued(Some(dest), cx));
+    h.task(cx, |e, cx| e.paste_as_links(Some(dest), cx));
+    assert!(h.disk.ops().is_empty());
+    assert!(h.disk.linked().is_empty());
+    assert!(h.disk.queued().is_empty());
+    assert!(h.disk.exists(r"C:\a\one.txt"));
+}
+
+#[gpui_kit::test]
 fn copying_to_the_clipboard_marks_cut_items_and_says_so(cx: &mut TestAppContext) {
     let _guard = testing::lock();
     let h = harness(cx);

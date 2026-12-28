@@ -13,6 +13,7 @@ use glint_core::ocr;
 use glint_model::entries::is_archived;
 use glint_model::file_types::{is_photoshop, is_postscript};
 use glint_model::format::format_dimensions;
+use glint_model::paths::is_device;
 use gpui_kit::{AvailableSpace, size};
 
 /// The room between two things in the row, in quarters of a rem.
@@ -131,7 +132,11 @@ impl PictureView {
         }
         tools.push(Tool::Colors);
         // Windows reads the file for these, and reads none of Photoshop's and no EPS drawing.
-        if !is_archived(&self.entry) && !is_photoshop(&self.entry) && !is_postscript(&self.entry) {
+        if !is_device(&self.entry.path)
+            && !is_archived(&self.entry)
+            && !is_photoshop(&self.entry)
+            && !is_postscript(&self.entry)
+        {
             if ocr::PICTURES.contains(&self.entry.ext()) {
                 tools.push(Tool::Copy);
             }

@@ -118,6 +118,7 @@ impl Workspace {
             explorer::Request::NewWindow { folder } => secondary::open_window(window, cx, &folder, None, |_, _| {}),
             explorer::Request::OpenMany { files } => Self::open_many(files, window, cx),
             explorer::Request::OpenTabs { folders } => Self::open_tabs(folders, window, cx),
+            explorer::Request::ImportDevice { paths } => dialogs::device::import(paths, window, cx),
             // The strip of a window that answers another program's dialog hears these itself.
             explorer::Request::Choose { .. } | explorer::Request::EveryKind => {}
             explorer::Request::PageBeside(page) => self.open_page(page, window, cx),

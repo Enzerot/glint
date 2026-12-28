@@ -189,7 +189,7 @@ impl PreviewPane {
                     .p(space(4.))
                     .child(self.deck(many, t, window, cx))
                     .child(totals(many, t))
-                    .child(self.buttons(many, cx))
+                    .when(!many.on_device(), |card| card.child(self.buttons(many, cx)))
                     // The marks of all of them, on a card of their own under the buttons.
                     .children(self.marks.as_ref().map(|marks| {
                         div()
@@ -356,6 +356,9 @@ impl PreviewPane {
     /// Opens the menu of the items at `at`, from where it `opens`.
     fn open_menu(&mut self, at: Point<Pixels>, opens: Opens, window: &mut Window, cx: &mut Context<Self>) {
         let super::Shown::Many(many) = &self.shown else { return };
+        if many.on_device() {
+            return;
+        }
         self.menu = more::open(
             rows(many),
             t!("More actions"),

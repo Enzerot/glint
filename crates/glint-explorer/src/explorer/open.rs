@@ -18,7 +18,7 @@ use glint_model::aware::Clip;
 use glint_model::cut::after_prefix;
 use glint_model::entries::{FileEntry, RawEntry, is_archive_file, is_archived, is_closed, is_recycled, with_details};
 use glint_model::location::{Location, Place};
-use glint_model::paths::{into_text, is_gallery, is_recent, is_recycle_bin, is_shadow_path};
+use glint_model::paths::{into_text, is_device, is_gallery, is_recent, is_recycle_bin, is_shadow_path};
 use gpui_kit::{AsyncApp, Context, Task, WeakEntity};
 use std::fmt::Display;
 use std::path::Path;
@@ -29,7 +29,11 @@ pub const OPENED_UNASKED: usize = 10;
 /// Whether `entry` is a disc or virtual-disk image Windows can mount as a drive (.iso, .img, .vhd, .vhdx).
 #[must_use]
 pub fn is_disk_image(entry: &FileEntry) -> bool {
-    !entry.dir && !is_archived(entry) && !is_recycled(entry) && ["iso", "img", "vhd", "vhdx"].contains(&entry.ext())
+    !entry.dir
+        && !is_device(&entry.path)
+        && !is_archived(entry)
+        && !is_recycled(entry)
+        && ["iso", "img", "vhd", "vhdx"].contains(&entry.ext())
 }
 
 impl Explorer {
@@ -81,6 +85,9 @@ impl Explorer {
         tab: Option<TabId>,
         cx: &mut Context<Self>,
     ) -> Task<bool> {
+        if is_device(path.as_ref()) {
+            return Task::ready(false);
+        }
         let id = tab.unwrap_or_else(|| self.active_tab_id());
         let path = path.as_ref().to_path_buf();
         let opening = self.source.open_item(&path);
@@ -128,8 +135,8 @@ impl Explorer {
             self.closed_notice(None, cx);
             return Task::ready(false);
         }
-        // In the Recycle Bin, an item is looked at, not opened: what's done to it there would be lost.
-        if is_recycled(entry) {
+        // Device files and items in the Recycle Bin are viewed in place.
+        if is_recycled(entry) || (!entry.dir && is_device(&entry.path)) {
             let id = self.active_tab_id();
             self.update_tab(id, |t| {
                 t.selection.focus = Some(entry.path.clone());
@@ -185,7 +192,14 @@ impl Explorer {
                 chosen.retain(|entry| !entry.dir);
             }
         }
-        if self.choosing().is_some() && chosen.len() > 1 {
+        let focus = self.active_tab().and_then(|tab| tab.selection.focus());
+        let device_files = || chosen.iter().filter(|entry| !entry.dir && is_device(&entry.path));
+        if let Some(file) = device_files()
+            .find(|entry| Some(entry.path.as_path()) == focus)
+            .or_else(|| device_files().next())
+        {
+            self.open_entry(file, cx).detach();
+        } else if self.choosing().is_some() && chosen.len() > 1 {
             chosen.retain(|entry| !is_recycled(entry) && !is_closed(entry));
             Self::choose(chosen, cx).detach();
         } else if chosen.len() > OPENED_UNASKED {
@@ -234,11 +248,47 @@ impl Explorer {
     /// `None` for one of those where no folder is shown.
     fn read_from_shown(&self, typed: &str) -> Option<String> {
         let part = typed.trim().trim_matches('"');
+        if is_device(Path::new(part)) {
+            let path = part.replace('/', "\\");
+            let rest = path.get(5..)?.trim_matches('\\');
+            let (root, tail) = rest.split_once('\\').unwrap_or((rest, ""));
+            let address = Location::parse(&format!("wpd:\\{root}"));
+            let at = if address.device_id().is_some() {
+                address
+            } else {
+                let wanted = address.base_name().to_lowercase();
+                let mut matches = self.devices().iter().filter(|d| d.name().to_lowercase() == wanted);
+                let device = matches.next()?;
+                if matches.next().is_some() {
+                    return None;
+                }
+                Location::device_root(device.name(), device.id())
+            };
+            return Self::device_address(at, tail);
+        }
         if launch::says_where(part) {
             return Some(typed.to_owned());
         }
-        let shown = self.active_tab().filter(|tab| tab.location.is_folder_path())?;
+        let shown = self.active_tab()?;
+        if shown.location.is_device() {
+            return Self::device_address(shown.location.clone(), part);
+        }
+        if !shown.location.is_folder_path() {
+            return None;
+        }
         Some(into_text(shown.location.to_path_buf().join(part)))
+    }
+
+    fn device_address(mut at: Location, relative: &str) -> Option<String> {
+        for name in relative.split(['\\', '/']) {
+            match name {
+                "" | "." => {}
+                _ if !at.is_device() => return None,
+                ".." => at = at.parent(),
+                _ => at = Location::parse(&glint_model::paths::join_path(&at.text(), name)),
+            }
+        }
+        Some(at.text().into_owned())
     }
 
     /// Opens what someone typed: "This PC", "Recycle Bin", a folder, or a file (its folder, with it selected). A web
@@ -258,8 +308,8 @@ impl Explorer {
         if value.eq_ignore_ascii_case("gallery") || is_gallery(value) {
             return self.navigate_task(Location::Place(Place::Gallery), NavOptions::default(), cx);
         }
-        if let page @ Location::Place(Place::Plugin(_)) = Location::parse(value) {
-            return self.navigate_task(page, NavOptions::default(), cx);
+        if let location @ Location::Place(Place::Plugin(_)) = Location::parse(value) {
+            return self.navigate_task(location, NavOptions::default(), cx);
         }
         if ["http://", "https://"]
             .iter()
@@ -273,37 +323,50 @@ impl Explorer {
             cx.emit(ExplorerEvent::Notice(Notice::Message(not_found)));
             return Task::ready(false);
         };
+        if whole.is_empty() {
+            return self.navigate_task(Location::default(), NavOptions::default(), cx);
+        }
         let id = self.active_tab_id();
+        let seq = self.active_tab().map(|tab| tab.nav.seq);
         let resolving = self.source.resolve(&whole);
-        cx.spawn(async move |this, cx| match resolving.await {
-            Ok(target) => {
-                let options = NavOptions::in_tab(id);
-                let navigation = match target {
-                    Resolved::Folder(folder) => this.update(cx, |this, cx| this.navigate_task(folder, options, cx)),
-                    Resolved::File(file) => {
-                        let folder = Location::from_path(&file).parent();
-                        let options = options.selecting(file);
-                        this.update(cx, |this, cx| this.navigate_task(folder, options, cx))
-                    }
-                };
-                match navigation {
-                    Ok(navigation) => navigation.await,
-                    Err(_) => false,
-                }
+        cx.spawn(async move |this, cx| {
+            let target = resolving.await;
+            if !this
+                .read_with(cx, |this, _| this.tabs.get(&id).is_some_and(|t| Some(t.nav.seq) == seq))
+                .unwrap_or(false)
+            {
+                return false;
             }
-            Err(ResolveError::Cancelled) => false,
-            Err(error) => {
-                this.update(cx, |this, cx| {
-                    // The path that what was typed stands for.
-                    if let ResolveError::Disk(fsx::Error::NotFound(path)) = &error {
-                        cx.emit(ExplorerEvent::Notice(Notice::Message(not_found)));
-                        this.say_where_it_went(id, &Location::parse(path), cx);
-                    } else {
-                        cx.emit(ExplorerEvent::Notice(Notice::Message(error.to_string())));
+            match target {
+                Ok(target) => {
+                    let options = NavOptions::in_tab(id);
+                    let navigation = match target {
+                        Resolved::Folder(folder) => this.update(cx, |this, cx| this.navigate_task(folder, options, cx)),
+                        Resolved::File(file) => {
+                            let folder = Location::from_path(&file).parent();
+                            let options = options.selecting(file);
+                            this.update(cx, |this, cx| this.navigate_task(folder, options, cx))
+                        }
+                    };
+                    match navigation {
+                        Ok(navigation) => navigation.await,
+                        Err(_) => false,
                     }
-                })
-                .ok();
-                false
+                }
+                Err(ResolveError::Cancelled) => false,
+                Err(error) => {
+                    this.update(cx, |this, cx| {
+                        // The path that what was typed stands for.
+                        if let ResolveError::Disk(fsx::Error::NotFound(path)) = &error {
+                            cx.emit(ExplorerEvent::Notice(Notice::Message(not_found)));
+                            this.say_where_it_went(id, &Location::parse(path), cx);
+                        } else {
+                            cx.emit(ExplorerEvent::Notice(Notice::Message(error.to_string())));
+                        }
+                    })
+                    .ok();
+                    false
+                }
             }
         })
     }
@@ -330,7 +393,11 @@ impl Explorer {
     #[must_use = "dropping the task cancels the request; `.detach()` it to let it run"]
     pub fn get_access(&mut self, tab: Option<TabId>, cx: &mut Context<Self>) -> Task<()> {
         let id = tab.unwrap_or_else(|| self.active_tab_id());
-        let Some(t) = self.tabs.get(&id).filter(|t| t.no_access().is_some()) else {
+        let Some(t) = self
+            .tabs
+            .get(&id)
+            .filter(|t| !t.location.is_device() && t.no_access().is_some())
+        else {
             return Task::ready(());
         };
         let location = t.location.clone();

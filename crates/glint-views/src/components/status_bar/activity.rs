@@ -12,7 +12,7 @@ use crate::kit::prelude::*;
 use crate::{i18n, t, theme};
 use glint_model::entries::FileEntry;
 use glint_model::format::{format_size, now_ms, plural};
-use glint_model::paths::into_text;
+use glint_model::paths::{into_text, is_device};
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -58,7 +58,7 @@ pub(super) fn candidates(entries: &[FileEntry], now: i64) -> (Vec<PathBuf>, usiz
     let since = now.saturating_sub(WRITTEN_WITHIN);
     let mut recent: Vec<&FileEntry> = entries
         .iter()
-        .filter(|entry| !entry.dir && entry.modified >= since)
+        .filter(|entry| !entry.dir && entry.modified >= since && !is_device(&entry.path))
         .collect();
     let total = recent.len();
     recent.sort_by(|a, b| b.modified.cmp(&a.modified).then_with(|| a.lower.cmp(&b.lower)));

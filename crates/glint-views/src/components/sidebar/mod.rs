@@ -650,6 +650,12 @@ impl Sidebar {
                     .chain(now.pinned.iter().filter(|p| !is_tile(p)).map(|p| p.text().into_owned()))
                     .chain(now.drives.iter().map(|d| d.path.clone()))
                     .chain(
+                        now.devices
+                            .iter()
+                            .map(|d| Location::device_root(d.name(), d.id()).text().into_owned())
+                            .filter(|key| !now.hidden.contains(key)),
+                    )
+                    .chain(
                         self.shown_clouds(now)
                             .iter()
                             .map(|c| into_text(&c.path))
@@ -1020,7 +1026,6 @@ fn row_name(row: &Row) -> String {
     match row {
         Row::Heading { section, .. } => t!(section.title()).to_string(),
         Row::Edit(edit) => row_name(&edit.row),
-        Row::Device(device) => device.name().to_owned(),
         Row::Place(p) => match &p.label {
             Label::Fixed(text) => t!(*text).to_string(),
             Label::Plain(text) => text.to_string(),

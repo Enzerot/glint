@@ -25,6 +25,7 @@ use crate::kit::prelude::*;
 use crate::{state, t, theme};
 use glint_model::aware::ClipboardMode;
 use glint_model::entries::FileEntry;
+use glint_model::paths::is_device;
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
@@ -369,6 +370,9 @@ impl QuickLook {
             return;
         };
         let path = view.read(cx).entry().path.clone();
+        if is_device(&path) {
+            return;
+        }
         let next = toward(explorer, Step::Next)
             .or_else(|| toward(explorer, Step::Previous))
             .map(|next| next.path);

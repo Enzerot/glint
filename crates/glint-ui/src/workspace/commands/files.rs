@@ -10,7 +10,7 @@ use crate::{clipboard, dialogs, explorer, t};
 use glint_model::entries::FileEntry;
 use glint_model::format::plural;
 use glint_model::location::Location;
-use glint_model::paths::into_text;
+use glint_model::paths::{into_text, is_device};
 use std::path::PathBuf;
 
 /// Where Delete sends the selection.
@@ -118,7 +118,11 @@ impl Workspace {
     /// Ctrl+Shift+C: the selection's paths as text, one per line (the folder shown when nothing is selected).
     pub(in crate::workspace) fn copy_paths(window: &mut Window, cx: &mut App) {
         // The paths go to the clipboard as text.
-        let mut paths: Vec<String> = Self::selection(cx).into_iter().map(into_text).collect();
+        let selected = Self::selection(cx);
+        if selected.iter().any(|path| is_device(path)) {
+            return;
+        }
+        let mut paths: Vec<String> = selected.into_iter().map(into_text).collect();
         if paths.is_empty() {
             // With nothing selected, the folder's own path (as the address bar's button says): not This PC's, nor a
             // search's.

@@ -949,7 +949,7 @@ impl EntryView {
             .on_click(cx.listener(|this, event: &ClickEvent, window, cx| {
                 this.open_menu(more::below(event), Opens::DownToStart, window, cx);
             }));
-        let open = (!recycled).then(|| {
+        let open = menu::can_open(entry).then(|| {
             header_action(prefix, "open", IconName::ExternalLink, t!("Open"), t!("Open (Enter)"))
                 .on_click(cx.listener(|this, _, _, cx| this.open(cx)))
         });

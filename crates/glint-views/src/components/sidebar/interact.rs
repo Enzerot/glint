@@ -66,7 +66,7 @@ impl TagAction {
 
 impl Sidebar {
     /// What Enter or Space on a row does, and a click on any but a folder of the tree ([`Sidebar::press`]).
-    pub(super) fn activate(&mut self, ix: usize, window: &mut Window, cx: &mut Context<Self>) {
+    pub(super) fn activate(&mut self, ix: usize, cx: &mut Context<Self>) {
         let Some(row) = self.rows.get(ix).cloned() else {
             return;
         };
@@ -79,7 +79,6 @@ impl Sidebar {
                 }
             }
             Row::Group(group) => self.explorer.update(cx, |e, cx| e.open_pinned(&group.id, cx)),
-            Row::Device(device) => crate::dialogs::device::open(device, window, cx),
             Row::Search(s) => cx.emit(SidebarEvent::RunSavedSearch(s.saved())),
             Row::Label(label) => cx.emit(SidebarEvent::RunSavedSearch(label_search(&label.name))),
             Row::Tag(tag) => cx.emit(SidebarEvent::RunSavedSearch(tag_search(&tag.name))),
@@ -107,7 +106,7 @@ impl Sidebar {
                     self.fold(&folder, window, cx);
                 }
             }
-            _ => self.activate(ix, window, cx),
+            _ => self.activate(ix, cx),
         }
     }
 
@@ -221,6 +220,18 @@ impl Sidebar {
             Row::Label(_) => {
                 if let Some(title) = self.rows[..ix].iter().rposition(Row::is_title) {
                     self.open_title_menu(title, position, window, cx);
+                }
+            }
+            place if place.target().is_some_and(Location::is_device) => {
+                if !self.editing
+                    && let Some(part) = place.part()
+                {
+                    let nodes = vec![
+                        Entry::pick(t!("Hide from sidebar"), IconName::EyeOff, SidebarChoice::Hide(part)).node(),
+                        Node::Separator,
+                        Self::edit_row(),
+                    ];
+                    self.show_own_menu(nodes, row_name(place).into(), position, window, cx);
                 }
             }
             place @ (Row::Place(_) | Row::Folder(_)) if !self.editing || place.part().is_none() => {

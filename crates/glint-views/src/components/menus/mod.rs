@@ -76,7 +76,7 @@ use crate::{aware, i18n, t};
 use glint_model::aware::Probed;
 use glint_model::entries::FileEntry;
 use glint_model::location::Location;
-use glint_model::paths::{base_name, into_text};
+use glint_model::paths::{base_name, into_text, is_device};
 use gpui_kit::{Anchor, StyledText, anchored, deferred};
 use std::path::{Path, PathBuf};
 use std::sync::LazyLock;
@@ -297,7 +297,7 @@ const RECYCLE_BIN: &str = "$recycle.bin";
 pub fn is_disk_folder(place: &Location) -> bool {
     match place {
         Location::Disk(path) => !path.as_os_str().is_empty() && path.is_absolute(),
-        Location::Archive { .. } | Location::Place(_) => false,
+        Location::Archive { .. } | Location::Device(_) | Location::Place(_) => false,
     }
 }
 
@@ -467,6 +467,9 @@ impl MenuHost {
 
     /// The item menu for `chosen`, dressed, and what they are.
     fn item_nodes(chosen: &[FileEntry], ctx: &mut ItemCtx, cx: &mut Context<Self>) -> Vec<Node> {
+        if chosen.iter().any(|entry| is_device(&entry.path)) {
+            return Self::fitted(item_menu(chosen, ctx), chosen.iter().any(|e| !e.dir), cx);
+        }
         // With one item on screen, what isn't known about it is asked for at once; what is, is used now.
         let probed = Self::probed_of(chosen, cx);
         if let (Some(aware), [entry]) = (aware::try_shared(cx), chosen) {
@@ -520,7 +523,7 @@ impl MenuHost {
             let head = head::folder_head_with(title, items, probed);
             match folder {
                 Location::Disk(path) => head.labeled(path, cx),
-                Location::Archive { .. } | Location::Place(_) => head,
+                Location::Archive { .. } | Location::Device(_) | Location::Place(_) => head,
             }
         };
         Self::dressed(nodes, head, Vec::new(), cx)
@@ -558,6 +561,9 @@ impl MenuHost {
             return;
         }
         let [entry] = open.targets.as_slice() else { return };
+        if is_device(&entry.path) {
+            return;
+        }
         let probed = Self::probed_of(&open.targets, cx);
         let head = head::head_of(
             &open.targets,

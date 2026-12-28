@@ -391,6 +391,7 @@ impl From<&NoPicture> for Trouble {
         match why {
             NoPicture::Unread(error) => error.into(),
             NoPicture::TooBig => Self::too_big(),
+            NoPicture::NoThumbnail => Self::new(t!("There is no preview for this type of file.")),
             NoPicture::NotFlattened => Self::new(t!(
                 "It was saved without the picture its layers make. Photoshop saves one with “Maximize compatibility” turned on."
             )),

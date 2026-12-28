@@ -814,6 +814,26 @@ fn rename_and_zip_are_offered_for_several_selected_items_only(cx: &mut TestAppCo
 }
 
 #[gpui_kit::test]
+fn device_status_counts_the_selection_without_disk_actions(cx: &mut TestAppContext) {
+    let _guard = testing::lock();
+    let mut setup = setup(cx, index(IndexState::Off, vec![]), Ok(index(IndexState::On, vec![])));
+    let camera = r"wpd:\Camera~0123456789abcdef";
+    setup
+        .disk
+        .folder(camera, vec![file(camera, "a.jpg", 1, 1), file(camera, "b.jpg", 2, 2)]);
+    go(&mut setup, camera);
+    select_names(&mut setup, &["a.jpg"]);
+    assert!(!has(&mut setup.visual, "X-Ray"));
+    select_names(&mut setup, &["a.jpg", "b.jpg"]);
+    let summary = bar_summary(&setup);
+    assert_eq!(summary.selected, 2);
+    assert!(summary.rights.device && !summary.rights.writable);
+    for label in ["Rename", "Zip", "Copy paths"] {
+        assert!(!has(&mut setup.visual, label), "{label}");
+    }
+}
+
+#[gpui_kit::test]
 fn no_selection_button_shows_in_an_archive_or_on_this_pc(cx: &mut TestAppContext) {
     let _guard = testing::lock();
     let mut setup = setup(cx, index(IndexState::Off, vec![]), Ok(index(IndexState::On, vec![])));
